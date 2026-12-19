@@ -269,7 +269,7 @@
         are mapped to the TMF Data Models and APIs.
         <!-- TODO: Add mapping rules for anydata and anyxml.-->
       </t>
-      <section>
+      <section anchor="mapping-root">
         <name>Defining The Mapping Root</name>
         <t>
           The mapping mechanism described in this document can be rooted at any
@@ -282,9 +282,12 @@
           implementations MUST NOT allow overlapping mapping subtrees.
         </t>
         <t>
-          Implementations MAY use the following YANG extension to
-          annotate the mapping root and the mapping method for a particular
-          YANG subtree:
+          Implementations MAY use the YANG extensions defined below to
+          identify the mapping root and specify how it is mapped.
+          The extensions <tt>tmf:cfs-service</tt>, <tt>tmf:rfs-service</tt>,
+          and <tt>tmf:resource</tt> designate a TMF CFS Service, an RFS
+          Service, and a Resource, respectively. If the extensions are not
+          used, the operator specifies the mapping when selecting the root.
         </t>
         <sourcecode name="ietf-yang-tmf-map.yang" type="yang"><![CDATA[
 <CODE BEGINS> file "ietf-yang-tmf-map.yang"
@@ -387,14 +390,15 @@ module example-toasters {
         the mapping rules defined in the next sections.
       </t>
       </section>
-      <section>
+      <section anchor="feature-mapping">
         <name>Mapping containers and lists to Features</name>
         <t>
           Implementations MUST support mapping YANG schema trees of arbitrary
-          depth below the mapping root. Each container or list in the
-          schema tree below the mapping root MUST be represented as a TM Forum
-          Service Feature or Resource Feature within the Service or Resource
-          that it belongs to.
+          depth below the mapping root. In the catalog, each mapped
+          container or list below the root MUST be represented by one
+          FeatureSpecification. In instance data, each such container
+          instance or list entry MUST be represented by a separate Service
+          Feature or Resource Feature.
         </t>
         <t>
           Feature hierarchy MUST be represented as a flat collection of
@@ -421,10 +425,11 @@ module example-toasters {
       </section>
       <section>
         <name>Mapping leafs and leaf-lists to Characteristics</name>
-         <t>
-          YANG leafs and leaf-lists represent the fundamental data elements in a
-          YANG data tree. Each leaf and leaf-list is to be mapped to a corresponding
-          TMF Characteristic.
+        <t>
+          If the parent data node of a mapped leaf or leaf-list is the
+          mapping root, implementations MUST place the Characteristic on
+          the Service or Resource. Otherwise, they MUST place it on the
+          Feature representing the parent container or list entry.
         </t>
       </section>
     </section>
@@ -433,21 +438,10 @@ module example-toasters {
       <section>
         <name>The "container" Statement</name>
         <t>
-          If the container is annotated with the <tt>tmf:cfs-service</tt> or
-          <tt>tmf:rfs-service</tt> extension, it MUST be mapped to a TMF CFS
-          Service or RFS Service, respectively. Otherwise, it MUST be mapped to
-          a TMF Feature.
-        </t>
-        <t>
-          Data nodes located directly under the mapping root MUST be mapped to
-          Service or Resource Characteristics.  Data nodes located in a
-          container or list are mapped to Feature Characteristics under the
-          corresponding nested Feature.
-        </t>
-        <t>
-          The Feature <tt>name</tt> SHOULD be derived from the YANG node name.
-          The child data nodes of the container are mapped to the corresponding
-          schema elements within the Feature.
+          A container at the mapping root MUST be mapped to the Service or
+          Resource selected as described in <xref target="mapping-root"/>.
+          A container below the mapping root MUST be mapped to a Feature
+          named and linked as specified in <xref target="feature-mapping"/>.
         </t>
       </section>
       <section>
@@ -508,6 +502,14 @@ module example-toasters {
           an array according to the JSON Schema rules for the JSON type
           matching the YANG type, as described in the previous section.
         </t>
+        <t>
+          The cardinality bounds count items in the Characteristic's
+          <tt>value</tt> array, not occurrences of the Characteristic.
+          When validating the resulting YANG data, implementations MUST
+          apply the bounds separately for each parent as specified in
+          <xref target="RFC7950" section="7.7.5"/> and
+          <xref target="RFC7950" section="7.7.6"/>.
+        </t>
         <section>
           <name>The leaf-list's "type" Statement</name>
           <t>
@@ -536,42 +538,34 @@ module example-toasters {
             set to true and the "value" field set to an array containing the
             default values specified in the YANG model.
           </t>
-      </section>
+        </section>
         <section>
           <name>The leaf-list's "min-elements" Statement</name>
           <t>
-            The YANG "min-elements" statement for a leaf-list MUST be mapped to
-            the CharacteristicSpecification "minCardinality" field with a value
-            corresponding to the constraint specified in the YANG model.
+            Implementations MUST set the CharacteristicSpecification
+            <tt>minCardinality</tt> field to the value of "min-elements",
+            or to zero if the statement is absent.
           </t>
         </section>
         <section>
           <name>The leaf-list's "max-elements" Statement</name>
           <t>
-            The YANG "max-elements" statement for a leaf-list MUST be mapped to
-            the CharacteristicSpecification "maxCardinality" field with a value
-            corresponding to the constraint specified in the YANG model.
+            If "max-elements" specifies a finite bound, implementations
+            MUST set the CharacteristicSpecification <tt>maxCardinality</tt>
+            field to that value. If the statement is absent or specifies
+            "unbounded", implementations MUST omit <tt>maxCardinality</tt>.
           </t>
         </section>
       </section>
       <section>
         <name>The "list" Statement</name>
         <t>
-          If the list is annotated with the <tt>tmf:cfs-service</tt> or
-          <tt>tmf:rfs-service</tt> extension, it MUST be mapped to a TMF CFS
-          Service or RFS Service, respectively. Otherwise, it MUST be mapped
-          to a TMF Feature.
-        </t>
-        <t>
-          Data nodes located directly under the mapping root MUST be mapped to
-          Service or Resource Characteristics. Data nodes located in a
-          container or list are mapped to Feature Characteristics under the
-          corresponding nested Feature.
-        </t>
-        <t>
-          The Feature <tt>name</tt> SHOULD be derived from the YANG node name.
-          The child data nodes of the list are mapped to the corresponding
-          schema elements within the Feature.
+          For a list at the mapping root, implementations MUST map each
+          entry to a separate instance of the Service or Resource selected
+          as described in <xref target="mapping-root"/>. For a list below
+          the mapping root, implementations MUST map each entry to a
+          separate Feature named and linked as specified in
+          <xref target="feature-mapping"/>.
         </t>
         <section>
           <name>The list's "key" Statement</name>
@@ -580,13 +574,45 @@ module example-toasters {
              to the TMF CharacteristicSpecification "minCardinality" field.
           </t>
         </section>
-         <section>
-           <name>The list's "unique" Statement</name>
-           <t>
-             The YANG "unique" statement for a list MUST be mapped to the
-             CharacteristicSpecification "isUnique" field with a value of true.
-           </t>
-         </section>
+        <section>
+          <name>The list's "unique" Statement</name>
+          <t>
+            When validating YANG data, implementations MUST enforce each
+            "unique" statement independently across entries of the same
+            list under the same parent, as specified in
+            <xref target="RFC7950" section="7.8.3"/>.
+            The tuple of values of the referenced descendant leafs MUST be
+            unique among entries for which every referenced leaf is present
+            or has a default value in use.
+          </t>
+          <t>
+            For example, <tt>unique "ip port"</tt> permits two entries to
+            have the same IP address if their port numbers differ.
+            Implementations MUST NOT translate such a composite constraint
+            into individual uniqueness requirements. If "unique" names a
+            single leaf, implementations MAY set <tt>isUnique</tt> to
+            true on its CharacteristicSpecification only if the field
+            expresses the same constraint over the same set of entries.
+          </t>
+        </section>
+        <section>
+          <name>The list's "min-elements" and "max-elements" Statements</name>
+          <t>
+            When validating YANG data, implementations MUST enforce
+            "min-elements" and "max-elements" on the number of list entries
+            under each parent, as specified in
+            <xref target="RFC7950" section="7.7.5"/> and
+            <xref target="RFC7950" section="7.7.6"/>. The default minimum
+            is zero and the default maximum is "unbounded".
+          </t>
+          <t>
+            At the mapping root, the entries correspond to Service or
+            Resource instances. Below the root, they correspond to sibling
+            Features for that list. The bounds apply to the resulting
+            YANG data, not to the number of entries in a single request
+            or to the cardinality of any child Characteristic.
+          </t>
+        </section>
       </section>
     </section>
 
@@ -602,14 +628,21 @@ module example-toasters {
         <section>
           <name>The "range" Statement</name>
           <t>
-            The YANG "range" statement MUST be mapped to one or more
-            CharacteristicValueSpecification entries with the "valueType" field
-            set to "integer" and the "rangeInterval" set to "open".
-            The "minValue" and "maxValue" fields MUST be set according to the
-            range constraints specified in the YANG model.
-            If the YANG "range" statement includes multiple intervals
-            (separated by "|"), each interval MUST be mapped to a separate
-            CharacteristicValueSpecification entry.
+            The <tt>|</tt> separator in a YANG "range" statement denotes
+            alternatives. Implementations MUST map each alternative in the
+            effective integer range to a separate
+            CharacteristicValueSpecification entry with <tt>valueType</tt>
+            set to <tt>integer</tt>.
+            The keywords <tt>min</tt> and <tt>max</tt> refer to the bounds
+            of the type being restricted, including any inherited
+            restrictions (<xref target="RFC7950" section="9.2.4"/>).
+          </t>
+          <t>
+            For an interval, implementations MUST set <tt>valueFrom</tt>
+            and <tt>valueTo</tt> to the lower and upper bounds, respectively,
+            and <tt>rangeInterval</tt> to <tt>closed</tt> because both
+            endpoints are included. For a single value, implementations
+            MUST set <tt>value</tt> to that integer instead.
           </t>
         </section>
       </section>
@@ -636,11 +669,22 @@ module example-toasters {
         <section>
           <name>The "pattern" Statement</name>
           <t>
-            The YANG "pattern" statement MUST be mapped to the
-            CharacteristicSpecification "regex" field with the same regular
-            expression as specified in the YANG model.
+            Implementations MUST enforce all "pattern" statements on the
+            string type, including those inherited from base types, using
+            the XML Schema regular expression semantics specified in
+            <xref target="RFC7950" section="9.4.5"/>. A pattern with the
+            <tt>invert-match</tt> modifier is satisfied only if the value
+            does not match that pattern
+            (<xref target="RFC7950" section="9.4.6"/>).
           </t>
-          <!-- TODO: What are the regex flavors used in both YANG and TMF models? -->
+          <t>
+            If the target regular expression dialect is known and can
+            express the combined restriction exactly, implementations SHOULD
+            set the CharacteristicSpecification <tt>regex</tt> field to an
+            equivalent expression in that dialect. Otherwise, they MUST
+            omit the field and still enforce all patterns during YANG
+            validation.
+          </t>
         </section>
       </section>
       <section>
