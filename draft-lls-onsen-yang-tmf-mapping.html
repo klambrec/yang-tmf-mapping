@@ -23,7 +23,7 @@
         and Activation Management (i.e. TMF640/702) APIs are described.
        
     " name="description">
-<meta content="xml2rfc 3.34.1" name="generator">
+<meta content="xml2rfc 3.35.0" name="generator">
 <meta content="yang" name="keyword">
 <meta content="tmf" name="keyword">
 <meta content="tm forum" name="keyword">
@@ -37,19 +37,19 @@
 <meta content="mapping" name="keyword">
 <meta content="draft-lls-onsen-yang-tmf-mapping-latest" name="ietf.draft">
 <!-- Generator version information:
-  xml2rfc 3.34.1
-    Python 3.14.8
-    ConfigArgParse 1.8.0
+  xml2rfc 3.35.0
+    Python 3.14.10
+    ConfigArgParse 1.10.2
     google-i18n-address 3.1.1
     intervaltree 3.2.1
     Jinja2 3.1.6
-    lxml 6.1.1
+    lxml 6.2.1
     natsort 8.4.0
-    platformdirs 4.12.2
+    platformdirs 4.14.9
     pycountry 24.6.1
-    PyYAML 6.0.3
-    requests 2.33.1
-    wcwidth 0.9.1
+    PyYAML 6.0.4
+    requests 2.34.2
+    wcwidth 0.9.6
 -->
 <link href="draft-lls-onsen-yang-tmf-mapping.xml" rel="alternate" type="application/rfc+xml">
 <link href="#copyright" rel="license">
@@ -1050,7 +1050,7 @@ svg {
   & :is([stroke="white"], [stroke^="#fff"]) {
     stroke: var(--background-color);
   }
-  & :is([fill="black"], [fill^="#000"], :not([fill])) {
+  & :is([fill="black"], [fill^="#000"], :not([fill], [fill] *)) {
     fill: var(--text-color);
   }
   & :is([fill="white"], [fill^="#fff"]) {
@@ -1065,11 +1065,11 @@ svg {
 <thead><tr>
 <td class="left">Internet-Draft</td>
 <td class="center">YANG-TMF Model &amp; Data Mapping</td>
-<td class="right">October 2026</td>
+<td class="right">December 2026</td>
 </tr></thead>
 <tfoot><tr>
 <td class="left">Lambrechts, et al.</td>
-<td class="center">Expires 14 April 2027</td>
+<td class="center">Expires 22 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1082,12 +1082,12 @@ svg {
 <dd class="internet-draft">draft-lls-onsen-yang-tmf-mapping-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-10-11" class="published">11 October 2026</time>
+<time datetime="2026-12-19" class="published">19 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-04-14">14 April 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-22">22 June 2027</time></dd>
 <dt class="label-authors">Authors:</dt>
 <dd class="authors">
 <div class="author">
@@ -1139,7 +1139,7 @@ svg {
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 14 April 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 22 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1238,6 +1238,9 @@ svg {
 </li>
                   <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.4.2.2">
                     <p id="section-toc.1-1.3.2.4.2.2.1"><a href="#section-3.4.2" class="auto internal xref">3.4.2</a>.  <a href="#name-the-lists-unique-statement" class="internal xref">The list's "unique" Statement</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.4.2.3">
+                    <p id="section-toc.1-1.3.2.4.2.3.1"><a href="#section-3.4.3" class="auto internal xref">3.4.3</a>.  <a href="#name-the-lists-min-elements-and-" class="internal xref">The list's "min-elements" and "max-elements" Statements</a></p>
 </li>
                 </ul>
 </li>
@@ -1517,6 +1520,7 @@ svg {
 <p id="section-2-3">
         The following sections describe how each of those constructs
         are mapped to the TMF Data Models and APIs.<a href="#section-2-3" class="pilcrow">¶</a></p>
+<div id="mapping-root">
 <section id="section-2.1">
         <h3 id="name-defining-the-mapping-root">
 <a href="#section-2.1" class="section-number selfRef">2.1. </a><a href="#name-defining-the-mapping-root" class="section-name selfRef">Defining The Mapping Root</a>
@@ -1531,9 +1535,12 @@ svg {
           Each schema node can be included in at most one mapping subtree, i.e.,
           implementations MUST NOT allow overlapping mapping subtrees.<a href="#section-2.1-1" class="pilcrow">¶</a></p>
 <p id="section-2.1-2">
-          Implementations MAY use the following YANG extension to
-          annotate the mapping root and the mapping method for a particular
-          YANG subtree:<a href="#section-2.1-2" class="pilcrow">¶</a></p>
+          Implementations MAY use the YANG extensions defined below to
+          identify the mapping root and specify how it is mapped.
+          The extensions <code>tmf:cfs-service</code>, <code>tmf:rfs-service</code>,
+          and <code>tmf:resource</code> designate a TMF CFS Service, an RFS
+          Service, and a Resource, respectively. If the extensions are not
+          used, the operator specifies the mapping when selecting the root.<a href="#section-2.1-2" class="pilcrow">¶</a></p>
 <div class="breakable lang-yang sourcecode" id="section-2.1-3">
 <pre>
 &lt;CODE BEGINS&gt; file "ietf-yang-tmf-map.yang"
@@ -1636,16 +1643,19 @@ module example-toasters {
         the child data nodes to the corresponding TMF schema elements based on
         the mapping rules defined in the next sections.<a href="#section-2.1-6" class="pilcrow">¶</a></p>
 </section>
+</div>
+<div id="feature-mapping">
 <section id="section-2.2">
         <h3 id="name-mapping-containers-and-list">
 <a href="#section-2.2" class="section-number selfRef">2.2. </a><a href="#name-mapping-containers-and-list" class="section-name selfRef">Mapping containers and lists to Features</a>
         </h3>
 <p id="section-2.2-1">
           Implementations MUST support mapping YANG schema trees of arbitrary
-          depth below the mapping root. Each container or list in the
-          schema tree below the mapping root MUST be represented as a TM Forum
-          Service Feature or Resource Feature within the Service or Resource
-          that it belongs to.<a href="#section-2.2-1" class="pilcrow">¶</a></p>
+          depth below the mapping root. In the catalog, each mapped
+          container or list below the root MUST be represented by one
+          FeatureSpecification. In instance data, each such container
+          instance or list entry MUST be represented by a separate Service
+          Feature or Resource Feature.<a href="#section-2.2-1" class="pilcrow">¶</a></p>
 <p id="section-2.2-2">
           Feature hierarchy MUST be represented as a flat collection of
           Features linked by relationships. Each parent Feature MUST contain a
@@ -1667,14 +1677,16 @@ module example-toasters {
           This makes Feature names unique while preserving the YANG
           hierarchy and list identity.<a href="#section-2.2-3" class="pilcrow">¶</a></p>
 </section>
+</div>
 <section id="section-2.3">
         <h3 id="name-mapping-leafs-and-leaf-list">
 <a href="#section-2.3" class="section-number selfRef">2.3. </a><a href="#name-mapping-leafs-and-leaf-list" class="section-name selfRef">Mapping leafs and leaf-lists to Characteristics</a>
         </h3>
 <p id="section-2.3-1">
-          YANG leafs and leaf-lists represent the fundamental data elements in a
-          YANG data tree. Each leaf and leaf-list is to be mapped to a corresponding
-          TMF Characteristic.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
+          If the parent data node of a mapped leaf or leaf-list is the
+          mapping root, implementations MUST place the Characteristic on
+          the Service or Resource. Otherwise, they MUST place it on the
+          Feature representing the parent container or list entry.<a href="#section-2.3-1" class="pilcrow">¶</a></p>
 </section>
 </section>
 <section id="section-3">
@@ -1686,19 +1698,10 @@ module example-toasters {
 <a href="#section-3.1" class="section-number selfRef">3.1. </a><a href="#name-the-container-statement" class="section-name selfRef">The "container" Statement</a>
         </h3>
 <p id="section-3.1-1">
-          If the container is annotated with the <code>tmf:cfs-service</code> or
-          <code>tmf:rfs-service</code> extension, it MUST be mapped to a TMF CFS
-          Service or RFS Service, respectively. Otherwise, it MUST be mapped to
-          a TMF Feature.<a href="#section-3.1-1" class="pilcrow">¶</a></p>
-<p id="section-3.1-2">
-          Data nodes located directly under the mapping root MUST be mapped to
-          Service or Resource Characteristics.  Data nodes located in a
-          container or list are mapped to Feature Characteristics under the
-          corresponding nested Feature.<a href="#section-3.1-2" class="pilcrow">¶</a></p>
-<p id="section-3.1-3">
-          The Feature <code>name</code> SHOULD be derived from the YANG node name.
-          The child data nodes of the container are mapped to the corresponding
-          schema elements within the Feature.<a href="#section-3.1-3" class="pilcrow">¶</a></p>
+          A container at the mapping root MUST be mapped to the Service or
+          Resource selected as described in <a href="#mapping-root" class="auto internal xref">Section 2.1</a>.
+          A container below the mapping root MUST be mapped to a Feature
+          named and linked as specified in <a href="#feature-mapping" class="auto internal xref">Section 2.2</a>.<a href="#section-3.1-1" class="pilcrow">¶</a></p>
 </section>
 <section id="section-3.2">
         <h3 id="name-the-leaf-statement">
@@ -1785,6 +1788,13 @@ module example-toasters {
           YANG node name. The Characteristic <code>value</code> MUST be encoded as
           an array according to the JSON Schema rules for the JSON type
           matching the YANG type, as described in the previous section.<a href="#section-3.3-1" class="pilcrow">¶</a></p>
+<p id="section-3.3-2">
+          The cardinality bounds count items in the Characteristic's
+          <code>value</code> array, not occurrences of the Characteristic.
+          When validating the resulting YANG data, implementations MUST
+          apply the bounds separately for each parent as specified in
+          <span><a href="https://rfc-editor.org/rfc/rfc7950#section-7.7.5" class="relref">Section 7.7.5</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span> and
+          <span><a href="https://rfc-editor.org/rfc/rfc7950#section-7.7.6" class="relref">Section 7.7.6</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>.<a href="#section-3.3-2" class="pilcrow">¶</a></p>
 <section id="section-3.3.1">
           <h4 id="name-the-leaf-lists-type-stateme">
 <a href="#section-3.3.1" class="section-number selfRef">3.3.1. </a><a href="#name-the-leaf-lists-type-stateme" class="section-name selfRef">The leaf-list's "type" Statement</a>
@@ -1843,18 +1853,19 @@ module example-toasters {
 <a href="#section-3.3.3" class="section-number selfRef">3.3.3. </a><a href="#name-the-leaf-lists-min-elements" class="section-name selfRef">The leaf-list's "min-elements" Statement</a>
           </h4>
 <p id="section-3.3.3-1">
-            The YANG "min-elements" statement for a leaf-list MUST be mapped to
-            the CharacteristicSpecification "minCardinality" field with a value
-            corresponding to the constraint specified in the YANG model.<a href="#section-3.3.3-1" class="pilcrow">¶</a></p>
+            Implementations MUST set the CharacteristicSpecification
+            <code>minCardinality</code> field to the value of "min-elements",
+            or to zero if the statement is absent.<a href="#section-3.3.3-1" class="pilcrow">¶</a></p>
 </section>
 <section id="section-3.3.4">
           <h4 id="name-the-leaf-lists-max-elements">
 <a href="#section-3.3.4" class="section-number selfRef">3.3.4. </a><a href="#name-the-leaf-lists-max-elements" class="section-name selfRef">The leaf-list's "max-elements" Statement</a>
           </h4>
 <p id="section-3.3.4-1">
-            The YANG "max-elements" statement for a leaf-list MUST be mapped to
-            the CharacteristicSpecification "maxCardinality" field with a value
-            corresponding to the constraint specified in the YANG model.<a href="#section-3.3.4-1" class="pilcrow">¶</a></p>
+            If "max-elements" specifies a finite bound, implementations
+            MUST set the CharacteristicSpecification <code>maxCardinality</code>
+            field to that value. If the statement is absent or specifies
+            "unbounded", implementations MUST omit <code>maxCardinality</code>.<a href="#section-3.3.4-1" class="pilcrow">¶</a></p>
 </section>
 </section>
 <section id="section-3.4">
@@ -1862,19 +1873,12 @@ module example-toasters {
 <a href="#section-3.4" class="section-number selfRef">3.4. </a><a href="#name-the-list-statement" class="section-name selfRef">The "list" Statement</a>
         </h3>
 <p id="section-3.4-1">
-          If the list is annotated with the <code>tmf:cfs-service</code> or
-          <code>tmf:rfs-service</code> extension, it MUST be mapped to a TMF CFS
-          Service or RFS Service, respectively. Otherwise, it MUST be mapped
-          to a TMF Feature.<a href="#section-3.4-1" class="pilcrow">¶</a></p>
-<p id="section-3.4-2">
-          Data nodes located directly under the mapping root MUST be mapped to
-          Service or Resource Characteristics. Data nodes located in a
-          container or list are mapped to Feature Characteristics under the
-          corresponding nested Feature.<a href="#section-3.4-2" class="pilcrow">¶</a></p>
-<p id="section-3.4-3">
-          The Feature <code>name</code> SHOULD be derived from the YANG node name.
-          The child data nodes of the list are mapped to the corresponding
-          schema elements within the Feature.<a href="#section-3.4-3" class="pilcrow">¶</a></p>
+          For a list at the mapping root, implementations MUST map each
+          entry to a separate instance of the Service or Resource selected
+          as described in <a href="#mapping-root" class="auto internal xref">Section 2.1</a>. For a list below
+          the mapping root, implementations MUST map each entry to a
+          separate Feature named and linked as specified in
+          <a href="#feature-mapping" class="auto internal xref">Section 2.2</a>.<a href="#section-3.4-1" class="pilcrow">¶</a></p>
 <section id="section-3.4.1">
           <h4 id="name-the-lists-key-statement">
 <a href="#section-3.4.1" class="section-number selfRef">3.4.1. </a><a href="#name-the-lists-key-statement" class="section-name selfRef">The list's "key" Statement</a>
@@ -1888,8 +1892,39 @@ module example-toasters {
 <a href="#section-3.4.2" class="section-number selfRef">3.4.2. </a><a href="#name-the-lists-unique-statement" class="section-name selfRef">The list's "unique" Statement</a>
           </h4>
 <p id="section-3.4.2-1">
-             The YANG "unique" statement for a list MUST be mapped to the
-             CharacteristicSpecification "isUnique" field with a value of true.<a href="#section-3.4.2-1" class="pilcrow">¶</a></p>
+            When validating YANG data, implementations MUST enforce each
+            "unique" statement independently across entries of the same
+            list under the same parent, as specified in
+            <span><a href="https://rfc-editor.org/rfc/rfc7950#section-7.8.3" class="relref">Section 7.8.3</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>.
+            The tuple of values of the referenced descendant leafs MUST be
+            unique among entries for which every referenced leaf is present
+            or has a default value in use.<a href="#section-3.4.2-1" class="pilcrow">¶</a></p>
+<p id="section-3.4.2-2">
+            For example, <code>unique "ip port"</code> permits two entries to
+            have the same IP address if their port numbers differ.
+            Implementations MUST NOT translate such a composite constraint
+            into individual uniqueness requirements. If "unique" names a
+            single leaf, implementations MAY set <code>isUnique</code> to
+            true on its CharacteristicSpecification only if the field
+            expresses the same constraint over the same set of entries.<a href="#section-3.4.2-2" class="pilcrow">¶</a></p>
+</section>
+<section id="section-3.4.3">
+          <h4 id="name-the-lists-min-elements-and-">
+<a href="#section-3.4.3" class="section-number selfRef">3.4.3. </a><a href="#name-the-lists-min-elements-and-" class="section-name selfRef">The list's "min-elements" and "max-elements" Statements</a>
+          </h4>
+<p id="section-3.4.3-1">
+            When validating YANG data, implementations MUST enforce
+            "min-elements" and "max-elements" on the number of list entries
+            under each parent, as specified in
+            <span><a href="https://rfc-editor.org/rfc/rfc7950#section-7.7.5" class="relref">Section 7.7.5</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span> and
+            <span><a href="https://rfc-editor.org/rfc/rfc7950#section-7.7.6" class="relref">Section 7.7.6</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>. The default minimum
+            is zero and the default maximum is "unbounded".<a href="#section-3.4.3-1" class="pilcrow">¶</a></p>
+<p id="section-3.4.3-2">
+            At the mapping root, the entries correspond to Service or
+            Resource instances. Below the root, they correspond to sibling
+            Features for that list. The bounds apply to the resulting
+            YANG data, not to the number of entries in a single request
+            or to the cardinality of any child Characteristic.<a href="#section-3.4.3-2" class="pilcrow">¶</a></p>
 </section>
 </section>
 </section>
@@ -1910,14 +1945,20 @@ module example-toasters {
 <a href="#section-4.1.1" class="section-number selfRef">4.1.1. </a><a href="#name-the-range-statement" class="section-name selfRef">The "range" Statement</a>
           </h4>
 <p id="section-4.1.1-1">
-            The YANG "range" statement MUST be mapped to one or more
-            CharacteristicValueSpecification entries with the "valueType" field
-            set to "integer" and the "rangeInterval" set to "open".
-            The "minValue" and "maxValue" fields MUST be set according to the
-            range constraints specified in the YANG model.
-            If the YANG "range" statement includes multiple intervals
-            (separated by "|"), each interval MUST be mapped to a separate
-            CharacteristicValueSpecification entry.<a href="#section-4.1.1-1" class="pilcrow">¶</a></p>
+            The <code>|</code> separator in a YANG "range" statement denotes
+            alternatives. Implementations MUST map each alternative in the
+            effective integer range to a separate
+            CharacteristicValueSpecification entry with <code>valueType</code>
+            set to <code>integer</code>.
+            The keywords <code>min</code> and <code>max</code> refer to the bounds
+            of the type being restricted, including any inherited
+            restrictions (<span><a href="https://rfc-editor.org/rfc/rfc7950#section-9.2.4" class="relref">Section 9.2.4</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>).<a href="#section-4.1.1-1" class="pilcrow">¶</a></p>
+<p id="section-4.1.1-2">
+            For an interval, implementations MUST set <code>valueFrom</code>
+            and <code>valueTo</code> to the lower and upper bounds, respectively,
+            and <code>rangeInterval</code> to <code>closed</code> because both
+            endpoints are included. For a single value, implementations
+            MUST set <code>value</code> to that integer instead.<a href="#section-4.1.1-2" class="pilcrow">¶</a></p>
 </section>
 </section>
 <section id="section-4.2">
@@ -1947,9 +1988,20 @@ module example-toasters {
 <a href="#section-4.2.2" class="section-number selfRef">4.2.2. </a><a href="#name-the-pattern-statement" class="section-name selfRef">The "pattern" Statement</a>
           </h4>
 <p id="section-4.2.2-1">
-            The YANG "pattern" statement MUST be mapped to the
-            CharacteristicSpecification "regex" field with the same regular
-            expression as specified in the YANG model.<a href="#section-4.2.2-1" class="pilcrow">¶</a></p>
+            Implementations MUST enforce all "pattern" statements on the
+            string type, including those inherited from base types, using
+            the XML Schema regular expression semantics specified in
+            <span><a href="https://rfc-editor.org/rfc/rfc7950#section-9.4.5" class="relref">Section 9.4.5</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>. A pattern with the
+            <code>invert-match</code> modifier is satisfied only if the value
+            does not match that pattern
+            (<span><a href="https://rfc-editor.org/rfc/rfc7950#section-9.4.6" class="relref">Section 9.4.6</a> of [<a href="#RFC7950" class="cite xref">RFC7950</a>]</span>).<a href="#section-4.2.2-1" class="pilcrow">¶</a></p>
+<p id="section-4.2.2-2">
+            If the target regular expression dialect is known and can
+            express the combined restriction exactly, implementations SHOULD
+            set the CharacteristicSpecification <code>regex</code> field to an
+            equivalent expression in that dialect. Otherwise, they MUST
+            omit the field and still enforce all patterns during YANG
+            validation.<a href="#section-4.2.2-2" class="pilcrow">¶</a></p>
 </section>
 </section>
 <section id="section-4.3">
