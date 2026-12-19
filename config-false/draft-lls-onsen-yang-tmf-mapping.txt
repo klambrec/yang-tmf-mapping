@@ -1,0 +1,1024 @@
+
+
+
+
+Internet Engineering Task Force                            K. Lambrechts
+Internet-Draft                                                   Intwine
+Intended status: Standards Track                              K. Larsson
+Expires: 22 June 2027                                             Centor
+                                                              V. Shipley
+                                                                SigScale
+                                                        19 December 2026
+
+
+Mapping YANG Schemas and Instance Data to TM Forum Data Models and APIs
+                draft-lls-onsen-yang-tmf-mapping-latest
+
+Abstract
+
+   This document describes a mechanism for mapping between YANG schemas
+   and instance data and TM Forum (TMF) Data Models and APIs.  The
+   mapping mechanism enables orchestrators to expose YANG configuration
+   and operational state through TMF Open APIs.
+
+   YANG schemas map to TMF Catalog Specifications (TMF633/634).
+   Consumers can request configuration changes through the Order
+   Management (TMF641/652) and Activation Management (TMF640/702) APIs
+   and retrieve a read-only view of operational state through the
+   Inventory Management APIs (TMF638/639).
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 22 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Where the TMF Mapping Fits
+     1.2.  Requirements Language
+   2.  YANG Schema Trees and the TMF Data Models
+     2.1.  Defining The Mapping Root
+     2.2.  Mapping containers and lists to Features
+     2.3.  Mapping leafs and leaf-lists to Characteristics
+   3.  Rules for Mapping YANG Statements to the TMF Data Model
+     3.1.  The "container" Statement
+     3.2.  The "leaf" Statement
+       3.2.1.  The leaf's "type" Statement
+       3.2.2.  The leaf's "default" Statement
+       3.2.3.  The leaf's "mandatory" Statement
+     3.3.  The "leaf-list" Statement
+       3.3.1.  The leaf-list's "type" Statement
+       3.3.2.  The leaf-list's "default" Statement
+       3.3.3.  The leaf-list's "min-elements" Statement
+       3.3.4.  The leaf-list's "max-elements" Statement
+     3.4.  The "list" Statement
+       3.4.1.  The list's "key" Statement
+       3.4.2.  The list's "unique" Statement
+       3.4.3.  The list's "min-elements" and "max-elements" Statements
+     3.5.  The "config" Statement
+   4.  Mapping YANG Built-In Types
+     4.1.  The Integer Built-In Types
+       4.1.1.  The "range" Statement
+     4.2.  The String Built-In Types
+       4.2.1.  The "length" Statement
+       4.2.2.  The "pattern" Statement
+     4.3.  The Boolean Built-In Type
+     4.4.  The Enumeration Built-In Type
+       4.4.1.  The "enum" Statement
+   5.  Implementation Guidelines
+   6.  IANA Considerations
+     6.1.  YANG Module Registry
+   7.  Security Considerations
+   8.  References
+     8.1.  Normative References
+     8.2.  Informative References
+   Appendix A.  Evaluation of mapping approaches for nested structures
+     A.1.  Approach 1: Strongly Typed Pattern
+     A.2.  Approach 2: Complex Characteristics
+     A.3.  Approach 3: Decomposition into Services/Resources
+     A.4.  Approach 4: Decomposition into Features
+     A.5.  Approach 5: Encode Schema in Characteristic Names
+   Acknowledgements
+   Authors' Addresses
+
+1.  Introduction
+
+   Service providers commonly use Operational Support Systems (OSS) with
+   NETCONF/YANG interfaces (e.g., YANG models [RFC7950]) to describe
+   configuration and operational state for network devices and services.
+   Likewise, the TM Forum Open APIs are finding increased adoption in
+   Business Support Systems (BSS) for a number of functions, including
+   ordering and lifecycle management of services and resources.
+
+   These two ecosystems define different data models and interaction
+   styles for overlapping concepts, which can lead to duplicated
+   modeling effort and inconsistent behavior across platforms.
+
+   This document addresses this overlap by specifying a mechanism for
+   mapping between YANG schemas and TM Forum Data Models and APIs.  The
+   goal is to enable consistent representation of resources and services
+   across management interfaces and between domains, removing
+   integration barriers and enabling the use of YANG models directly in
+   TMF-based OSS/BSS implementations.
+
+   The mapping mechanism is designed to preserve the semantics of the
+   original YANG schema tree such as hierarchy, identity, and
+   constraints while making them compatible with the TMF data structures
+   and API patterns.  A conscious effort is made to make minimal use of
+   the support for polymorphism in the TMF APIs, as this would shift the
+   implementation burden to the TMF consumers, hindering adoption and
+   interoperability.  Instead, the mechanism for mapping leverages
+   existing TMF constructs such as Characteristics, Features, and
+   Services/Resources as much as possible.
+
+   The mapping applies to YANG modules in general but is particularly
+   relevant to IETF service and network models such as the L3SM
+   [RFC8299], L3NM [RFC9182], L2SM [RFC8466], and L2NM [RFC9291].
+
+   This document specifies the mapping of YANG schemas and instance data
+   to version 4 of the TM Forum Open APIs and their data models.  It
+   does not define new protocols, nor does it mandate a specific
+   implementation architecture.  Operational concerns such as service
+   orchestration workflows and business processes are out of scope,
+   except where they affect the interpretation of the mapped data.
+
+   The schema mapping mechanism is unidirectional, from YANG to the TMF
+   Catalog.  For instance data, the mapping distinguishes two views of a
+   Service or Resource, following the Network Management Datastore
+   Architecture (NMDA) [RFC8342].  The configuration view allows
+   consumers to retrieve configuration and request changes to it.  The
+   read-only operational view shows the configuration actually in use
+   together with system state.  The views need not contain the same
+   instances or the same values for a given node.
+
+1.1.  Where the TMF Mapping Fits
+
+   The TM Forum Open APIs can be divided into several categories.  Three
+   of those categories are particularly relevant:
+
+   *  Product
+
+   *  Service
+
+   *  Resource
+
+   The IETF separates service, network, and device models.  All possible
+   permutations on how these two architectures can be reconciled are out
+   of scope for this document, but the mapping mechanism defined here is
+   intended to be flexible enough to operate at either the TMF Service
+   or Resource layer.
+
+   The following diagram illustrates a common architecture where TMF
+   Open APIs are exposed at the northbound interface of an OSS or
+   Service Orchestrator, while YANG-based models and automation drive
+   the southbound interfaces to network controllers and devices.  The
+   mapping can be applied at this northbound boundary.
+
+            +----------------------------+
+            |      BSS / Customers       |
+            |    (Consumes TMF APIs)     |
+            +-------------+--------------+
+                          | TMF Open APIs
+                          v (Service/Resource)
+            +----------------------------+
+            | OSS / Service Orchestrator |
+            |    (YANG Service Model)    |
+            +-------------+--------------+
+                          |
+                          v NETCONF/YANG
+            +----------------------------+
+            |     Network Controllers    |
+            |    (YANG Network Model)    |
+            +-------------+--------------+
+                          |
+                          v NETCONF/YANG
+            +----------------------------+
+            |           Devices          |
+            |        (YANG Device)       |
+            +----------------------------+
+
+        Figure 1: TMF mapping northbound of OSS/Service Orchestrator
+
+   For operators that handle more of the service lifecycle inside the
+   TMF framework, the mapping mechanism can also be applied at the
+   northbound interface of the Network Controller.
+
+            +----------------------------+
+            |      BSS / Customers       |
+            |                            |
+            +-------------+--------------+
+                          | TMF Open APIs
+                          v (Product/Service/Resource)
+            +----------------------------+
+            | OSS / Service Orchestrator |
+            |    (Consumes TMF APIs)     |
+            +-------------+--------------+
+                          | TMF Open APIs
+                          v (Service/Resource)
+            +----------------------------+
+            |     Network Controllers    |
+            |    (YANG Network Model)    |
+            +-------------+--------------+
+                          |
+                          v NETCONF/YANG
+            +----------------------------+
+            |           Devices          |
+            |        (YANG Device)       |
+            +----------------------------+
+
+           Figure 2: TMF mapping northbound of Network Controller
+
+   These boundaries are illustrative and can be adapted to operator
+   architecture as needed.  The key principle is that the mapping
+   mechanism defined in this document can be applied at any point where
+   YANG-based models and TMF Open APIs intersect.
+
+1.2.  Requirements Language
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in BCP
+   14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+2.  YANG Schema Trees and the TMF Data Models
+
+   YANG schema trees contain data nodes of the following types:
+
+   *  container
+
+   *  leaf
+
+   *  leaf-list
+
+   *  list
+
+   *  anydata
+
+   *  anyxml
+
+   The following sections describe how each of those constructs are
+   mapped to the TMF Data Models and APIs.
+
+2.1.  Defining The Mapping Root
+
+   The mapping mechanism described in this document can be rooted at any
+   container or list in the YANG schema tree.  By default, the entire
+   subtree starting from the mapping root SHOULD be mapped to TMF,
+   except when the operator explicitly indicates that certain nodes or
+   subtrees should be ignored by the mapping mechanism, e.g. by using
+   the ignore extension in the YANG module below.  Each schema node can
+   be included in at most one mapping subtree, i.e., implementations
+   MUST NOT allow overlapping mapping subtrees.
+
+   Implementations MAY use the YANG extensions defined below to identify
+   the mapping root and specify how it is mapped.  The extensions
+   tmf:cfs-service, tmf:rfs-service, and tmf:resource designate a TMF
+   CFS Service, an RFS Service, and a Resource, respectively.  If the
+   extensions are not used, the operator specifies the mapping when
+   selecting the root.
+
+   <CODE BEGINS> file "ietf-yang-tmf-map.yang"
+
+   module ietf-yang-tmf-map {
+     yang-version 1.1;
+     namespace "urn:ietf:params:xml:ns:yang:ietf-yang-tmf-map";
+     prefix tmf;
+
+     organization
+       "IETF ONSEN Working Group.";
+     contact
+       "Kris Lambrechts
+        Email: kris@intwine.net";
+     description
+       "This YANG module defines a set of YANG extensions to annotate
+        YANG schema nodes with mapping information to TMF Data Models.
+
+        Copyright (c) 2026 IETF Trust and the persons identified as
+        authors of the code.  All rights reserved.
+
+        Redistribution and use in source and binary forms, with or
+        without modification, is permitted pursuant to, and subject to
+        the license terms contained in, the Revised BSD License set
+        forth in Section 4.c of the IETF Trust's Legal Provisions
+        Relating to IETF Documents
+        (https://trustee.ietf.org/license-info).
+
+        This version of this YANG module is part of RFC XXXX
+        (https://www.rfc-editor.org/info/rfcXXXX); see the RFC itself
+        for full legal notices.";
+
+     revision 2026-02-23 {
+       description
+         "Initial revision.";
+       reference
+         "RFC XXXX";
+     }
+
+     extension cfs-service {
+       argument name;
+       description
+         "The TMF CFS Service that this YANG subtree maps to.";
+     }
+
+     extension rfs-service {
+       argument name;
+       description
+         "The TMF RFS Service that this YANG subtree maps to.";
+     }
+
+     extension resource {
+       argument name;
+       description
+         "The TMF Resource that this YANG subtree maps to.";
+     }
+
+     extension ignore {
+       description
+         "Indicates that the annotated YANG data node and its
+          subtree are ignored by the mapping mechanism.";
+     }
+   }
+
+   <CODE ENDS>
+
+   An operator can use the extension directly in the target YANG module,
+   or they can use YANG augmentation to add the mapping to the relevant
+   node(s).  An example of the extension usage is as follows:
+
+   module example-toasters {
+     yang-version "1.1";
+     ...
+     import ietf-yang-tmf-map {
+       prefix tmf;
+     }
+
+     container toasters {
+       list toaster {
+         key name;
+         tmf:cfs-service "Toaster";
+
+         leaf name {
+           type string;
+           description "Toaster name";
+         }
+       }
+     }
+   }
+
+   In this example, the toaster list is annotated with the tmf:cfs-
+   service extension to indicate that it is mapped to a TMF CFS Service
+   named "Toaster".  The mapping mechanism will then map the child data
+   nodes to the corresponding TMF schema elements based on the mapping
+   rules defined in the next sections.
+
+2.2.  Mapping containers and lists to Features
+
+   Implementations MUST support mapping YANG schema trees of arbitrary
+   depth below the mapping root.  In the catalog, each mapped container
+   or list below the root MUST be represented by one
+   FeatureSpecification.  In instance data, each such container instance
+   or list entry MUST be represented by a separate Service Feature or
+   Resource Feature.
+
+   Feature hierarchy MUST be represented as a flat collection of
+   Features linked by relationships.  Each parent Feature MUST contain a
+   relationship to each immediate child Feature, with relationshipType
+   set to composedOf.  In Catalog Specifications, each relationship MUST
+   use featureSpecRelationship, with name set to the child
+   FeatureSpecification's name.  In instance data, each relationship
+   MUST use featureRelationship, with name set to the child Feature's
+   name.
+
+   A Feature name MUST be the path from the mapping root to the
+   corresponding YANG node, excluding the mapping root itself, with node
+   names separated by /. For instance data, each list segment MUST
+   include one predicate of the form [key='value'] for every list key,
+   in key statement order.  Backslashes and single quotes in key values
+   MUST be escaped with a preceding backslash.
+
+   In the operational view, a list can be keyless (Section 7.8.2 of
+   [RFC7950]) or have entries with duplicate key values (Section 5.3 of
+   [RFC8342]).  In either case, implementations MUST append [N] to the
+   list segment of each affected entry, after any key predicates.  N is
+   the one-based position among entries of that list under the same
+   parent in the result.  For example, alarm[2] identifies the second
+   entry of a keyless list.  Positions apply only to that result and
+   MUST NOT be used to address configuration changes.
+
+2.3.  Mapping leafs and leaf-lists to Characteristics
+
+   If the parent data node of a mapped leaf or leaf-list is the mapping
+   root, implementations MUST place the Characteristic on the Service or
+   Resource.  Otherwise, they MUST place it on the Feature representing
+   the parent container or list entry.
+
+3.  Rules for Mapping YANG Statements to the TMF Data Model
+
+3.1.  The "container" Statement
+
+   A container at the mapping root MUST be mapped to the Service or
+   Resource selected as described in Section 2.1.  A container below the
+   mapping root MUST be mapped to a Feature named and linked as
+   specified in Section 2.2.
+
+3.2.  The "leaf" Statement
+
+   Each YANG "leaf" statement MUST be mapped to a TMF Characteristic
+   entry.  The Characteristic name SHOULD be derived from the YANG node
+   name.  The Characteristic value MUST be encoded according to the JSON
+   Schema rules for the JSON type matching the YANG type, as described
+   in the next section.
+
+3.2.1.  The leaf's "type" Statement
+
+   The YANG "type" statement MUST be fully resolved to a YANG built-in
+   type and mapped to a JSON Schema type as follows:
+
+        +=====================================+==================+
+        | YANG Type                           | JSON Schema Type |
+        +=====================================+==================+
+        | boolean                             | boolean          |
+        +-------------------------------------+------------------+
+        | string                              | string           |
+        +-------------------------------------+------------------+
+        | integer types (e.g., int32, uint64) | integer          |
+        +-------------------------------------+------------------+
+        | decimal64                           | number           |
+        +-------------------------------------+------------------+
+        | enumeration                         | string           |
+        +-------------------------------------+------------------+
+        | identityref                         | string           |
+        +-------------------------------------+------------------+
+
+                                 Table 1
+
+3.2.2.  The leaf's "default" Statement
+
+   The YANG "default" statement MUST be mapped to a
+   CharacteristicValueSpecification entry with the "isDefault" field set
+   to true and the "value" field set to the default value specified in
+   the YANG model.
+
+3.2.3.  The leaf's "mandatory" Statement
+
+   The YANG "mandatory" statement MUST be mapped to the
+   CharacteristicSpecification "minCardinality" field with a value of 1
+   if the leaf is mandatory, and 0 otherwise.  If a leaf is part of a
+   list key, it MUST be considered mandatory regardless of the presence
+   of the "mandatory" statement.
+
+3.3.  The "leaf-list" Statement
+
+   Each YANG "leaf-list" statement MUST be mapped to a TMF
+   Characteristic entry.  The Characteristic name SHOULD be derived from
+   the YANG node name.  The Characteristic value MUST be encoded as an
+   array according to the JSON Schema rules for the JSON type matching
+   the YANG type, as described in the previous section.
+
+   The cardinality bounds count items in the Characteristic's value
+   array, not occurrences of the Characteristic.  When validating the
+   resulting configuration, implementations MUST apply the bounds
+   separately for each parent as specified in Section 7.7.5 of [RFC7950]
+   and Section 7.7.6 of [RFC7950].  For a leaf-list with "config false",
+   the array MUST preserve duplicate values (Section 7.7 of [RFC7950]).
+
+3.3.1.  The leaf-list's "type" Statement
+
+   The YANG "type" statement for a leaf-list MUST be fully resolved to a
+   YANG built-in type and mapped to a JSON Schema type as follows:
+
+        +=====================================+==================+
+        | YANG Type                           | JSON Schema Type |
+        +=====================================+==================+
+        | boolean                             | booleanArray     |
+        +-------------------------------------+------------------+
+        | string                              | stringArray      |
+        +-------------------------------------+------------------+
+        | integer types (e.g., int32, uint64) | integerArray     |
+        +-------------------------------------+------------------+
+        | decimal64                           | numberArray      |
+        +-------------------------------------+------------------+
+        | enumeration                         | stringArray      |
+        +-------------------------------------+------------------+
+        | identityref                         | stringArray      |
+        +-------------------------------------+------------------+
+
+                                 Table 2
+
+3.3.2.  The leaf-list's "default" Statement
+
+   The YANG "default" statement for a leaf-list MUST be mapped to a
+   CharacteristicValueSpecification entry with the "isDefault" field set
+   to true and the "value" field set to an array containing the default
+   values specified in the YANG model.
+
+3.3.3.  The leaf-list's "min-elements" Statement
+
+   Implementations MUST set the CharacteristicSpecification
+   minCardinality field to the value of "min-elements", or to zero if
+   the statement is absent.
+
+3.3.4.  The leaf-list's "max-elements" Statement
+
+   If "max-elements" specifies a finite bound, implementations MUST set
+   the CharacteristicSpecification maxCardinality field to that value.
+   If the statement is absent or specifies "unbounded", implementations
+   MUST omit maxCardinality.
+
+3.4.  The "list" Statement
+
+   For a list at the mapping root, implementations MUST map each entry
+   to a separate instance of the Service or Resource selected as
+   described in Section 2.1.  For a list below the mapping root,
+   implementations MUST map each entry to a separate Feature named and
+   linked as specified in Section 2.2.
+
+3.4.1.  The list's "key" Statement
+
+   Each key leaf MUST be mapped with minCardinality set to 1.  In the
+   operational view, list entries without unique keys at the mapping
+   root MUST have distinct Service or Resource identifiers.  Below the
+   root, the naming rules in Section 2.2 apply.
+
+3.4.2.  The list's "unique" Statement
+
+   When validating configuration, implementations MUST enforce each
+   "unique" statement independently across entries of the same list
+   under the same parent, as specified in Section 7.8.3 of [RFC7950].
+   The tuple of values of the referenced descendant leafs MUST be unique
+   among entries for which every referenced leaf is present or has a
+   default value in use.
+
+   For example, unique "ip port" permits two entries to have the same IP
+   address if their port numbers differ.  Implementations MUST NOT
+   translate such a composite constraint into individual uniqueness
+   requirements.  If "unique" names a single leaf, implementations MAY
+   set isUnique to true on its CharacteristicSpecification only if the
+   field expresses the same constraint over the same set of entries.
+
+3.4.3.  The list's "min-elements" and "max-elements" Statements
+
+   When validating configuration, implementations MUST enforce "min-
+   elements" and "max-elements" on the number of list entries under each
+   parent, as specified in Section 7.7.5 of [RFC7950] and Section 7.7.6
+   of [RFC7950].  The default minimum is zero and the default maximum is
+   "unbounded".
+
+   At the mapping root, the entries correspond to Service or Resource
+   instances.  Below the root, they correspond to sibling Features for
+   that list.  The bounds apply to the resulting configuration, not to
+   the number of entries in a single request or to the cardinality of
+   any child Characteristic.
+
+3.5.  The "config" Statement
+
+   Implementations MUST determine the effective value of "config" for
+   each mapped data node as specified in Section 7.21.1 of [RFC7950].
+   The default is "true" at the top level and inherited elsewhere,
+   including from ancestors above the mapping root.  A node with "config
+   false" and all its descendants appear only in the operational view,
+   even if the node is the mapping root.
+
+   The Catalog describes both configuration and state data.  For each
+   mapped leaf or leaf-list, implementations MUST set configurable to
+   false in the corresponding CharacteristicSpecification if the node
+   has "config false".  For "config true" nodes, they MUST set it to
+   true.  These rules also apply to Characteristics of Features.
+
+   Implementations MUST reject attempts to create, modify, or delete a
+   "config false" node as configuration, even as part of a larger
+   subtree.  A configuration change can, however, affect state
+   indirectly.  Implementations MUST NOT require a consumer to supply
+   state data in an order or activation request, even when the data is
+   subject to "mandatory", "key", or "min-elements" constraints.
+
+   Implementations MUST apply the validation rules in Section 5.3 of
+   [RFC8342] to operational data.  Structural and type constraints still
+   apply, but some semantic constraints can be violated.  For example,
+   implementations MUST NOT merge or discard list entries solely because
+   their key values temporarily coincide.
+
+4.  Mapping YANG Built-In Types
+
+4.1.  The Integer Built-In Types
+
+   All YANG integer built-in types (i.e., int8, int16, int32, int64,
+   uint8, uint16, uint32, uint64) MUST be mapped to the integer JSON
+   Schema type.
+
+4.1.1.  The "range" Statement
+
+   The | separator in a YANG "range" statement denotes alternatives.
+   Implementations MUST map each alternative in the effective integer
+   range to a separate CharacteristicValueSpecification entry with
+   valueType set to integer.  The keywords min and max refer to the
+   bounds of the type being restricted, including any inherited
+   restrictions (Section 9.2.4 of [RFC7950]).
+
+   For an interval, implementations MUST set valueFrom and valueTo to
+   the lower and upper bounds, respectively, and rangeInterval to closed
+   because both endpoints are included.  For a single value,
+   implementations MUST set value to that integer instead.
+
+4.2.  The String Built-In Types
+
+   The YANG built-in string type MUST be mapped to the string JSON
+   Schema type.
+
+4.2.1.  The "length" Statement
+
+   The YANG "length" statement MUST be mapped to one or more
+   CharacteristicValueSpecification entries with the "valueType" field
+   set to "string" and the "regex" field set to a regular expression
+   that enforces the length constraint.  For example, a length
+   constraint of "1..10" would be mapped to a regex of "^.{1,10}$".  If
+   the YANG "length" statement includes multiple intervals (separated by
+   "|"), each interval MUST be mapped to a separate
+   CharacteristicValueSpecification entry with the corresponding regex.
+
+4.2.2.  The "pattern" Statement
+
+   Implementations MUST enforce all "pattern" statements on the string
+   type, including those inherited from base types, using the XML Schema
+   regular expression semantics specified in Section 9.4.5 of [RFC7950].
+   A pattern with the invert-match modifier is satisfied only if the
+   value does not match that pattern (Section 9.4.6 of [RFC7950]).
+
+   If the target regular expression dialect is known and can express the
+   combined restriction exactly, implementations SHOULD set the
+   CharacteristicSpecification regex field to an equivalent expression
+   in that dialect.  Otherwise, they MUST omit the field and still
+   enforce all patterns during YANG validation.
+
+4.3.  The Boolean Built-In Type
+
+   The YANG boolean type MUST be mapped to the boolean JSON Schema type.
+
+4.4.  The Enumeration Built-In Type
+
+   The YANG enumeration type MUST be mapped to the string JSON Schema
+   type.
+
+4.4.1.  The "enum" Statement
+
+   Each enum value defined in the YANG model MUST be mapped to a
+   CharacteristicValueSpecification entry with the "valueType" field set
+   to "string" and the "value" field set to the enumeration value.
+
+5.  Implementation Guidelines
+
+   An implementation of the mapping mechanism defined in this document
+   SHOULD expose one or more of the following TMF Open APIs to allow TMF
+   API consumers to query the Catalog Service/ResourceSpecifications:
+
+   *  TMF633 Service Catalog Management API [TMF633]
+
+   *  TMF634 Resource Catalog Management API [TMF634]
+
+   For mapping roots with "config true", the implementation SHOULD
+   expose one or more of the following APIs for the configuration view:
+
+   *  TMF640 Service Activation API [TMF640]
+
+   *  TMF641 Service Order Management API [TMF641]
+
+   *  TMF652 Resource Order Management API [TMF652]
+
+   *  TMF702 Resource Activation and Configuration API [TMF702]
+
+   Consumers can retrieve and change Service configuration via TMF640
+   and Resource configuration via TMF702.  The configuration view MUST
+   include only "config true" data from a configuration datastore, e.g.,
+   <running>.  Implementations MUST direct changes only to a writable
+   configuration datastore and enforce the restrictions in Section 3.5.
+
+   Consumers can also request changes through Service Order items
+   (TMF641) or Resource Order items (TMF652).  Retrieving an order
+   returns the order, not the operational state of the Service or
+   Resource.  Acceptance of an order or activation request does not
+   imply that the change is in use.
+
+   To expose the operational view, implementations SHOULD support the
+   list and retrieval operations of the applicable Inventory Management
+   APIs:
+
+   *  TMF638 Service Inventory Management API [TMF638]
+
+   *  TMF639 Resource Inventory Management API [TMF639]
+
+   The operational view MUST be read-only for consumers of this mapping.
+
+   For a given Service or Resource, both views MUST use the same
+   identifier, mapping root, and Catalog Specification.  The same rules
+   for naming and placing Features and Characteristics apply in both
+   views, subject to Section 2.2.
+
+   The operational view MUST reflect the mapped subtree of the
+   operational state datastore (<operational>), including both "config
+   true" values in use and "config false" state data.  Implementations
+   MUST NOT substitute requested values for missing operational data.
+
+   For example, select the status container of an L3NM vpn-service
+   (Section 7.3 of [RFC9182]) as the mapping root for a Service.  Its
+   admin-status and oper-status child containers map to Features, each
+   with a status Characteristic.  A consumer can request admin-up on the
+   admin-status Feature via TMF640.  After the change takes effect,
+   TMF638 can report admin-up on that Feature and op-down on oper-
+   status.  The latter is read-only.
+
+6.  IANA Considerations
+
+6.1.  YANG Module Registry
+
+   The YANG module defined in this document, ietf-yang-tmf-map, is
+   intended to be registered in the IANA YANG Module registry.  The
+   module defines extensions that can be used to annotate YANG modules
+   with TMF mapping information.
+
+7.  Security Considerations
+
+   This document defines a mapping between YANG schemas/instance data
+   and TM Forum data models and APIs.  The mapping itself introduces no
+   new protocol elements, but it can affect how existing security
+   properties are preserved when translating data between
+   representations.
+
+   Implementations of this mapping MUST preserve the confidentiality,
+   integrity, and authorization semantics of the source model.  In
+   particular, access control decisions tied to YANG nodes (including
+   read, write, and notification permissions) MUST be enforced
+   equivalently on the mapped TM Forum resources and operations.
+   Failing to do so can result in privilege escalation or unintended
+   disclosure.
+
+   Neither "config true" nor a configurable value of true grants write
+   access.  Implementations MUST enforce the consumer's read permissions
+   in both views, including when serving a synchronized inventory.  They
+   MUST NOT disclose protected values through identifiers, Feature
+   names, or relationships derived from YANG list keys.
+
+   When mapping data across administrative or trust boundaries,
+   operators MUST ensure that transport security (e.g., TLS) and mutual
+   authentication are used as appropriate for the deployed APIs.  The
+   mapping process MUST NOT bypass auditing, logging, or rate-limiting
+   controls that are required for the underlying interfaces.
+
+   Finally, any reference data used by the mapping (such as schema
+   registries, profiles, or transformation rules) SHOULD be protected
+   from unauthorized modification, as tampering could lead to incorrect
+   data interpretation or security policy violations.
+
+8.  References
+
+8.1.  Normative References
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/info/rfc2119>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/info/rfc8174>.
+
+   [RFC8299]  Wu, Q., Ed., Litkowski, S., Tomotaki, L., and K. Ogaki,
+              "YANG Data Model for L3VPN Service Delivery", RFC 8299,
+              DOI 10.17487/RFC8299, January 2018,
+              <https://www.rfc-editor.org/info/rfc8299>.
+
+   [RFC8466]  Wen, B., Fioccola, G., Ed., Xie, C., and L. Jalil, "A YANG
+              Data Model for Layer 2 Virtual Private Network (L2VPN)
+              Service Delivery", RFC 8466, DOI 10.17487/RFC8466, October
+              2018, <https://www.rfc-editor.org/info/rfc8466>.
+
+   [RFC7950]  Bjorklund, M., Ed., "The YANG 1.1 Data Modeling Language",
+              RFC 7950, DOI 10.17487/RFC7950, August 2016,
+              <https://www.rfc-editor.org/info/rfc7950>.
+
+   [RFC8342]  Bjorklund, M., Schoenwaelder, J., Shafer, P., Watsen, K.,
+              and R. Wilton, "Network Management Datastore Architecture
+              (NMDA)", RFC 8342, DOI 10.17487/RFC8342, March 2018,
+              <https://www.rfc-editor.org/info/rfc8342>.
+
+   [RFC9182]  Barguil, S., Gonzalez de Dios, O., Ed., Boucadair, M.,
+              Ed., Munoz, L., and A. Aguado, "A YANG Network Data Model
+              for Layer 3 VPNs", RFC 9182, DOI 10.17487/RFC9182,
+              February 2022, <https://www.rfc-editor.org/info/rfc9182>.
+
+   [RFC9291]  Boucadair, M., Ed., Gonzalez de Dios, O., Ed., Barguil,
+              S., and L. Munoz, "A YANG Network Data Model for Layer 2
+              VPNs", RFC 9291, DOI 10.17487/RFC9291, September 2022,
+              <https://www.rfc-editor.org/info/rfc9291>.
+
+8.2.  Informative References
+
+   [RFC8526]  Bjorklund, M., Schoenwaelder, J., Shafer, P., Watsen, K.,
+              and R. Wilton, "NETCONF Extensions to Support the Network
+              Management Datastore Architecture", RFC 8526,
+              DOI 10.17487/RFC8526, March 2019,
+              <https://www.rfc-editor.org/info/rfc8526>.
+
+   [TMF633]   TM Forum, "TMF633 Service Catalog Management API",
+              TMF 633, 2019, <https://www.tmforum.org/oda/open-
+              apis/directory/service-catalog-management-api-TMF633/>.
+
+   [TMF634]   TM Forum, "TMF634 Resource Catalog Management API",
+              TMF 634, 2019, <https://www.tmforum.org/oda/open-
+              apis/directory/resource-catalog-management-api-TMF634/>.
+
+   [TMF638]   TM Forum, "Service Inventory Management API v5.0.0",
+              TMF 638, 2026, <https://www.tmforum.org/open-digital-
+              architecture/open-apis/service-inventory-management-api-
+              tmf638/v5.0>.
+
+   [TMF639]   TM Forum, "Resource Inventory Management API v5.0.0",
+              TMF 639, 2026, <https://www.tmforum.org/open-digital-
+              architecture/open-apis/resource-inventory-management-api-
+              TMF639/v5.0>.
+
+   [TMF640]   TM Forum, "TMF640 Service Activation and Configuration
+              API", TMF 640, 2019, <https://www.tmforum.org/oda/open-
+              apis/directory/service-activation-and-configuration-api-
+              TMF640/>.
+
+   [TMF641]   TM Forum, "TMF641 Service Ordering API", TMF 641, 2019,
+              <https://www.tmforum.org/oda/open-apis/directory/service-
+              ordering-api-TMF641/>.
+
+   [TMF652]   TM Forum, "TMF652 Resource Ordering Management API",
+              TMF 652, 2019, <https://www.tmforum.org/oda/open-
+              apis/directory/resource-ordering-management-api-TMF652/>.
+
+   [TMF702]   TM Forum, "TMF702 Resource Activation and Configuration
+              API", TMF 702, 2019, <https://www.tmforum.org/oda/open-
+              apis/directory/resource-activation-and-configuration-api-
+              TMF702/>.
+
+   [TMF630]   TM Forum, "TMF630 REST API Design Guidelines", TMF 630,
+              2021, <https://www.tmforum.org/resources/specifications/
+              tmf630-rest-api-design-guidelines-4-2-0/>.
+
+Appendix A.  Evaluation of mapping approaches for nested structures
+
+   YANG schema trees commonly represent complex data structures by
+   composing containers, lists, leafs, and leaf-lists into YANG data
+   trees that capture hierarchy, optionality, and repeated elements.
+   Mapping those constructs into TM Forum Service and Resource Data
+   Models can be approached in several ways, each with different trade-
+   offs in expressiveness, TMF Service/Resource Catalog behavior, and
+   operational clarity.  Five possible approaches are identified in this
+   section with their respective advantages and disadvantages.
+
+   The TMF630 REST API Design Guidelines [TMF630] allow for two overall
+   patterns.  The "strongly typed" pattern is described in the first
+   approach.  The Characteristic / CharacteristicSpecification pattern,
+   has found wide adoption in TMF APIs and it is the basis for the
+   remaining approaches.
+
+A.1.  Approach 1: Strongly Typed Pattern
+
+   When using the "strongly typed" pattern, it is assumed that each
+   Service or Resource has a corresponding YAML or JSON schema defined
+   in the @schemaLocation property.  An example payload for a strongly
+   typed Service may look like this:
+
+   {
+     "id" : "1234567890",
+     "href" : "/serviceActivationConfiguration/v4/service/1234567890",
+     "@type" : "conferenceBridgeEquipment",
+     "@schemaLocation" : "/schema/conferenceBridgeEquipment.json",
+     "description": "Conference Bridge Equipment",
+     "numberOfVc500Units": "1",
+     "numberOfVc100Units": "2",
+     "routerType": "CiscoASR1000",
+     "powerSupply": "UK"
+   }
+
+   The downside of this approach is that it relies on the TMF API
+   consumer to understand and process the schema referenced in the
+   @schemaLocation property.  Since this places a burden on the
+   consumer, it can hinder adoption and interoperability, especially if
+   the schema is complex or not widely supported.  Therefore, the
+   mechanism for mapping defined in this document focuses on the
+   Characteristic-based approaches described in the following sections.
+
+A.2.  Approach 2: Complex Characteristics
+
+   A complete data structure can be embedded into a single
+   Characteristic by using the TM Forum "Object" Value Type.
+
+   NOTE: '\' line wrapping per RFC 8792
+
+   {
+     "id": "9876543216",
+     "href": "/serviceActivationConfiguration/v4/service/987654321",
+     "@type": "Service",
+     "serviceSpecification":{
+       "id":"conferenceBridgeEquipment",
+       "href":"/serviceCatalogManagement/v4/serviceSpecification/\
+         conferenceBridgeEquipment"
+     },
+     "serviceCharacteristic": [
+       {
+         "id": "1",
+         "@type": "ServiceCharacteristic",
+         "name": "VoiceCharacteristic",
+         "valueType": "object",
+         "value": {
+             "@type": "VoiceFeatureCharacteristic",
+             "@schemaLocation": "/schema/VC.json",
+             "voiceStandard": "enable",
+             "voWifi": "disable",
+             "roaming": "enable"
+         }
+       }
+     ]
+   }
+
+   This approach has the advantages of fitting in with the
+   Characteristic-based model which most TMF API implementations follow,
+   but otherwise suffers from the same issue as the strongly typed
+   pattern.  This approach, too, relies on the consumer to understand
+   and process the schema referenced in the @schemaLocation property.
+   Additionally, it can make the Characteristic value opaque and
+   difficult to validate or manipulate without understanding the schema.
+
+   While it is not strictly forbidden for values within an object to be
+   objects or arrays, it is safe to assume that most implementations
+   would not support arbitrarily deep nesting.  In fact many
+   implementations may not support Characteristics with valueType of
+   object if they are not built on a flexible document store.  An SQL
+   based implementation may only support discreet `valueType`.
+
+A.3.  Approach 3: Decomposition into Services/Resources
+
+   Each data tree layer could be mapped to its own TM Forum Service or
+   Resource, linked through serviceRelationship or resourceRelationship.
+   This approach enables explicit decomposition and reuse, however each
+   Service or Resource will appear in the Catalog and Inventory as a
+   separate item.
+
+   If this approach was uniformly used for each YANG container or list,
+   implementations would then need to expose and manage the appropriate
+   relationships (e.g., parent-child, requires), and the resulting
+   granularity can become too fine to be operationally meaningful.
+   Especially for deeply nested YANG models such as the L3SM, this can
+   lead to a large number of Services/Resources in the Catalog, making
+   it difficult for operators to manage and for consumers to understand
+   the available offerings.
+
+   This document uses this approach at the mapping root only.
+
+A.4.  Approach 4: Decomposition into Features
+
+   Each data tree layer can be represented as a TM Forum Feature within
+   a Service or Resource.  This approach keeps Catalog entries
+   manageable while still allowing for a structural and hierarchical
+   representation inside the Service or Resource.
+
+   This document uses this approach for each YANG container or list that
+   is mapped below the root.
+
+A.5.  Approach 5: Encode Schema in Characteristic Names
+
+   The structure can be flattened by encoding path-like information in
+   Characteristic names (e.g., a YANG path fragment).  This approach
+   would be simple to implement.  However, it cannot represent
+   cardinality accurately and tends to obscure the original YANG data
+   tree, making validation and processing ambiguous.
+
+   This document does not use this approach, but it is mentioned here
+   for completeness as the approach was evaluated during the design of
+   the mapping mechanism.
+
+Acknowledgements
+
+   The authors would like to thank Brad Peters for his valuable feedback
+   and suggestions on the mapping mechanism and the overall structure of
+   this document.
+
+Authors' Addresses
+
+   Kris Lambrechts
+   Intwine
+   Email: kris@intwine.net
+   URI:   https://www.intwine.net
+
+
+   Kristian Larsson
+   Centor
+   Email: k@centor.se
+
+
+   Vance Shipley
+   SigScale
+   Email: vances@sigscale.com
+   URI:   http://www.sigscale.com
