@@ -5,10 +5,10 @@
 Internet Engineering Task Force                            K. Lambrechts
 Internet-Draft                                                   Intwine
 Intended status: Standards Track                              K. Larsson
-Expires: 7 April 2027                                             Centor
+Expires: 22 June 2027                                             Centor
                                                               V. Shipley
                                                                 SigScale
-                                                          4 October 2026
+                                                        19 December 2026
 
 
 Mapping YANG Schemas and Instance Data to TM Forum Data Models and APIs
@@ -43,7 +43,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 7 April 2027.
+   This Internet-Draft will expire on 22 June 2027.
 
 Copyright Notice
 
@@ -82,6 +82,7 @@ Table of Contents
      3.4.  The "list" Statement
        3.4.1.  The list's "key" Statement
        3.4.2.  The list's "unique" Statement
+       3.4.3.  The list's "min-elements" and "max-elements" Statements
    4.  Mapping YANG Built-In Types
      4.1.  The Integer Built-In Types
        4.1.1.  The "range" Statement
@@ -125,7 +126,7 @@ Table of Contents
    goal is to enable consistent representation of resources and services
    across management interfaces and between domains, removing
    integration barriers and enabling the use of YANG models directly in
-   TMF-based BSS/OSS implementations.
+   TMF-based OSS/BSS implementations.
 
    The mapping mechanism is designed to preserve the semantics of the
    original YANG schema tree such as hierarchy, identity, and
@@ -179,8 +180,8 @@ Table of Contents
    mapping can be applied at this northbound boundary.
 
             +----------------------------+
-            |   BSS / Customers          |
-            | (Consumes TMF APIs)        |
+            |      BSS / Customers       |
+            |    (Consumes TMF APIs)     |
             +-------------+--------------+
                           | TMF Open APIs
                           v (Service/Resource)
@@ -208,14 +209,14 @@ Table of Contents
    northbound interface of the Network Controller.
 
             +----------------------------+
-            |   BSS / Customers          |
-            | (Consumes TMF APIs)        |
+            |      BSS / Customers       |
+            |                            |
             +-------------+--------------+
                           | TMF Open APIs
                           v (Product/Service/Resource)
             +----------------------------+
             | OSS / Service Orchestrator |
-            |    (YANG Service Model)    |
+            |    (Consumes TMF APIs)     |
             +-------------+--------------+
                           | TMF Open APIs
                           v (Service/Resource)
@@ -275,8 +276,12 @@ Table of Contents
    be included in at most one mapping subtree, i.e., implementations
    MUST NOT allow overlapping mapping subtrees.
 
-   Implementations MAY use the following YANG extension to annotate the
-   mapping root and the mapping method for a particular YANG subtree:
+   Implementations MAY use the YANG extensions defined below to identify
+   the mapping root and specify how it is mapped.  The extensions
+   tmf:cfs-service, tmf:rfs-service, and tmf:resource designate a TMF
+   CFS Service, an RFS Service, and a Resource, respectively.  If the
+   extensions are not used, the operator specifies the mapping when
+   selecting the root.
 
    <CODE BEGINS> file "ietf-yang-tmf-map.yang"
 
@@ -289,7 +294,7 @@ Table of Contents
        "IETF ONSEN Working Group.";
      contact
        "Kris Lambrechts
-        Email: kris@netedge.plus";
+        Email: kris@intwine.net";
      description
        "This YANG module defines a set of YANG extensions to annotate
         YANG schema nodes with mapping information to TMF Data Models.
@@ -375,52 +380,44 @@ Table of Contents
 2.2.  Mapping containers and lists to Features
 
    Implementations MUST support mapping YANG schema trees of arbitrary
-   depth below the mapping root.  Each container or list in the schema
-   tree below the mapping root MUST be represented as a TM Forum Service
-   Feature or Resource Feature within the Service or Resource that it
-   belongs to.
+   depth below the mapping root.  In the catalog, each mapped container
+   or list below the root MUST be represented by one
+   FeatureSpecification.  In instance data, each such container instance
+   or list entry MUST be represented by a separate Service Feature or
+   Resource Feature.
 
    Feature hierarchy MUST be represented as a flat collection of
    Features linked by relationships.  Each parent Feature MUST contain a
    relationship to each immediate child Feature, with relationshipType
    set to composedOf.  In Catalog Specifications, each relationship MUST
    use featureSpecRelationship, with name set to the child
-   FeatureSpecification's id.  In instance data, each relationship MUST
-   use featureRelationship, with id and name set to the child Feature's
-   id.
+   FeatureSpecification's name.  In instance data, each relationship
+   MUST use featureRelationship, with name set to the child Feature's
+   name.
 
-   A Feature id MUST be the path from the mapping root to the
+   A Feature name MUST be the path from the mapping root to the
    corresponding YANG node, excluding the mapping root itself, with node
-   identifiers separated by /. For instance data, each list segment MUST
+   names separated by /. For instance data, each list segment MUST
    include one predicate of the form [key='value'] for every list key,
    in key statement order.  Backslashes and single quotes in key values
-   MUST be escaped with a preceding backslash.  This makes Feature
-   identifiers unique while preserving the YANG hierarchy and list
-   identity.
+   MUST be escaped with a preceding backslash.  This makes Feature names
+   unique while preserving the YANG hierarchy and list identity.
 
 2.3.  Mapping leafs and leaf-lists to Characteristics
 
-   YANG leafs and leaf-lists represent the fundamental data elements in
-   a YANG data tree.  Each leaf and leaf-list is to be mapped to a
-   corresponding TMF Characteristic.
+   If the parent data node of a mapped leaf or leaf-list is the mapping
+   root, implementations MUST place the Characteristic on the Service or
+   Resource.  Otherwise, they MUST place it on the Feature representing
+   the parent container or list entry.
 
 3.  Rules for Mapping YANG Statements to the TMF Data Model
 
 3.1.  The "container" Statement
 
-   If the container is annotated with the tmf:cfs-service or tmf:rfs-
-   service extension, it MUST be mapped to a TMF CFS Service or RFS
-   Service, respectively.  Otherwise, it MUST be mapped to a TMF
-   Feature.
-
-   Data nodes located directly under the mapping root MUST be mapped to
-   Service or Resource Characteristics.  Data nodes located in a
-   container or list are mapped to Feature Characteristics under the
-   corresponding nested Feature.
-
-   The Feature name SHOULD be derived from the YANG node name.  The
-   child data nodes of the container are mapped to the corresponding
-   schema elements within the Feature.
+   A container at the mapping root MUST be mapped to the Service or
+   Resource selected as described in Section 2.1.  A container below the
+   mapping root MUST be mapped to a Feature named and linked as
+   specified in Section 2.2.
 
 3.2.  The "leaf" Statement
 
@@ -476,6 +473,12 @@ Table of Contents
    array according to the JSON Schema rules for the JSON type matching
    the YANG type, as described in the previous section.
 
+   The cardinality bounds count items in the Characteristic's value
+   array, not occurrences of the Characteristic.  When validating the
+   resulting YANG data, implementations MUST apply the bounds separately
+   for each parent as specified in Section 7.7.5 of [RFC7950] and
+   Section 7.7.6 of [RFC7950].
+
 3.3.1.  The leaf-list's "type" Statement
 
    The YANG "type" statement for a leaf-list MUST be fully resolved to a
@@ -508,30 +511,24 @@ Table of Contents
 
 3.3.3.  The leaf-list's "min-elements" Statement
 
-   The YANG "min-elements" statement for a leaf-list MUST be mapped to
-   the CharacteristicSpecification "minCardinality" field with a value
-   corresponding to the constraint specified in the YANG model.
+   Implementations MUST set the CharacteristicSpecification
+   minCardinality field to the value of "min-elements", or to zero if
+   the statement is absent.
 
 3.3.4.  The leaf-list's "max-elements" Statement
 
-   The YANG "max-elements" statement for a leaf-list MUST be mapped to
-   the CharacteristicSpecification "maxCardinality" field with a value
-   corresponding to the constraint specified in the YANG model.
+   If "max-elements" specifies a finite bound, implementations MUST set
+   the CharacteristicSpecification maxCardinality field to that value.
+   If the statement is absent or specifies "unbounded", implementations
+   MUST omit maxCardinality.
 
 3.4.  The "list" Statement
 
-   If the list is annotated with the tmf:cfs-service or tmf:rfs-service
-   extension, it MUST be mapped to a TMF CFS Service or RFS Service,
-   respectively.  Otherwise, it MUST be mapped to a TMF Feature.
-
-   Data nodes located directly under the mapping root MUST be mapped to
-   Service or Resource Characteristics.  Data nodes located in a
-   container or list are mapped to Feature Characteristics under the
-   corresponding nested Feature.
-
-   The Feature name SHOULD be derived from the YANG node name.  The
-   child data nodes of the list are mapped to the corresponding schema
-   elements within the Feature.
+   For a list at the mapping root, implementations MUST map each entry
+   to a separate instance of the Service or Resource selected as
+   described in Section 2.1.  For a list below the mapping root,
+   implementations MUST map each entry to a separate Feature named and
+   linked as specified in Section 2.2.
 
 3.4.1.  The list's "key" Statement
 
@@ -540,8 +537,33 @@ Table of Contents
 
 3.4.2.  The list's "unique" Statement
 
-   The YANG "unique" statement for a list MUST be mapped to the
-   CharacteristicSpecification "isUnique" field with a value of true.
+   When validating YANG data, implementations MUST enforce each "unique"
+   statement independently across entries of the same list under the
+   same parent, as specified in Section 7.8.3 of [RFC7950].  The tuple
+   of values of the referenced descendant leafs MUST be unique among
+   entries for which every referenced leaf is present or has a default
+   value in use.
+
+   For example, unique "ip port" permits two entries to have the same IP
+   address if their port numbers differ.  Implementations MUST NOT
+   translate such a composite constraint into individual uniqueness
+   requirements.  If "unique" names a single leaf, implementations MAY
+   set isUnique to true on its CharacteristicSpecification only if the
+   field expresses the same constraint over the same set of entries.
+
+3.4.3.  The list's "min-elements" and "max-elements" Statements
+
+   When validating YANG data, implementations MUST enforce "min-
+   elements" and "max-elements" on the number of list entries under each
+   parent, as specified in Section 7.7.5 of [RFC7950] and Section 7.7.6
+   of [RFC7950].  The default minimum is zero and the default maximum is
+   "unbounded".
+
+   At the mapping root, the entries correspond to Service or Resource
+   instances.  Below the root, they correspond to sibling Features for
+   that list.  The bounds apply to the resulting YANG data, not to the
+   number of entries in a single request or to the cardinality of any
+   child Characteristic.
 
 4.  Mapping YANG Built-In Types
 
@@ -553,14 +575,17 @@ Table of Contents
 
 4.1.1.  The "range" Statement
 
-   The YANG "range" statement MUST be mapped to one or more
-   CharacteristicValueSpecification entries with the "valueType" field
-   set to "integer" and the "rangeInterval" set to "open".  The
-   "minValue" and "maxValue" fields MUST be set according to the range
-   constraints specified in the YANG model.  If the YANG "range"
-   statement includes multiple intervals (separated by "|"), each
-   interval MUST be mapped to a separate
-   CharacteristicValueSpecification entry.
+   The | separator in a YANG "range" statement denotes alternatives.
+   Implementations MUST map each alternative in the effective integer
+   range to a separate CharacteristicValueSpecification entry with
+   valueType set to integer.  The keywords min and max refer to the
+   bounds of the type being restricted, including any inherited
+   restrictions (Section 9.2.4 of [RFC7950]).
+
+   For an interval, implementations MUST set valueFrom and valueTo to
+   the lower and upper bounds, respectively, and rangeInterval to closed
+   because both endpoints are included.  For a single value,
+   implementations MUST set value to that integer instead.
 
 4.2.  The String Built-In Types
 
@@ -580,9 +605,17 @@ Table of Contents
 
 4.2.2.  The "pattern" Statement
 
-   The YANG "pattern" statement MUST be mapped to the
-   CharacteristicSpecification "regex" field with the same regular
-   expression as specified in the YANG model.
+   Implementations MUST enforce all "pattern" statements on the string
+   type, including those inherited from base types, using the XML Schema
+   regular expression semantics specified in Section 9.4.5 of [RFC7950].
+   A pattern with the invert-match modifier is satisfied only if the
+   value does not match that pattern (Section 9.4.6 of [RFC7950]).
+
+   If the target regular expression dialect is known and can express the
+   combined restriction exactly, implementations SHOULD set the
+   CharacteristicSpecification regex field to an equivalent expression
+   in that dialect.  Otherwise, they MUST omit the field and still
+   enforce all patterns during YANG validation.
 
 4.3.  The Boolean Built-In Type
 
