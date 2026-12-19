@@ -820,12 +820,6 @@ Table of Contents
 
 8.2.  Informative References
 
-   [RFC8526]  Bjorklund, M., Schoenwaelder, J., Shafer, P., Watsen, K.,
-              and R. Wilton, "NETCONF Extensions to Support the Network
-              Management Datastore Architecture", RFC 8526,
-              DOI 10.17487/RFC8526, March 2019,
-              <https://www.rfc-editor.org/info/rfc8526>.
-
    [TMF633]   TM Forum, "TMF633 Service Catalog Management API",
               TMF 633, 2019, <https://www.tmforum.org/oda/open-
               apis/directory/service-catalog-management-api-TMF633/>.
