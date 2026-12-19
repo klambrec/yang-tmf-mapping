@@ -65,21 +65,22 @@
     <keyword>catalog</keyword>
     <keyword>ordering</keyword>
     <keyword>activation</keyword>
+    <keyword>inventory</keyword>
     <keyword>mapping</keyword>
 
     <abstract>
       <t>
         This document describes a mechanism for mapping between YANG schemas
         and instance data and TM Forum (TMF) Data Models and APIs.
-        The mapping mechanism enables orchestrators to produce and expose TMF
-        compliant interfaces that provide TMF API consumers direct access to a
-        YANG data store.
+        The mapping mechanism enables orchestrators to expose YANG configuration
+        and operational state through TMF Open APIs.
       </t>
       <t>
-        Both a mechanism for the mapping of YANG schemas to TMF Catalog
-        Specifications (i.e. TMF633/634) and a matching mechanism for the
-        mapping of YANG instance data to TMF Order Management (i.e. TMF641/652)
-        and Activation Management (i.e. TMF640/702) APIs are described.
+        YANG schemas map to TMF Catalog Specifications (TMF633/634).
+        Consumers can request configuration changes through the Order
+        Management (TMF641/652) and Activation Management (TMF640/702)
+        APIs and retrieve a read-only view of operational state through
+        the Inventory Management APIs (TMF638/639).
       </t>
     </abstract>
 
@@ -129,9 +130,8 @@
         L3NM <xref target="RFC9182"/>, L2SM <xref target="RFC8466"/>, and L2NM <xref target="RFC9291"/>.
       </t>
       <t>
-        The scope of this document is limited to the mechanism for mapping
-        between YANG schemas/instance data and TM Forum data models and APIs,
-        and the associated transformation rules.
+        This document specifies the mapping of YANG schemas and instance
+        data to version 4 of the TM Forum Open APIs and their data models.
         It does not define new protocols, nor does it mandate a specific
         implementation architecture.
         Operational concerns such as service orchestration workflows and
@@ -140,11 +140,15 @@
       </t>
 
       <t>
-        The schema mapping mechanism is only intended to operate in the
-        direction from YANG to TMF standards compliant payloads. Service and
-        Resource instance data is mapped in both directions. TMF Activation and
-        Order Management APIs can retrieve data from the YANG data store and
-        make modifications to the YANG data store.
+        The schema mapping mechanism is unidirectional, from YANG to the TMF
+        Catalog. For instance data, the mapping distinguishes two views
+        of a Service or Resource, following the Network Management
+        Datastore Architecture (NMDA) <xref target="RFC8342"/>. The
+        configuration view allows consumers to retrieve configuration
+        and request changes to it. The read-only operational view shows
+        the configuration actually in use together with system state.
+        The views need not contain the same instances or the same
+        values for a given node.
       </t>
 
       <section>
@@ -419,8 +423,18 @@ module example-toasters {
           <tt>[key='value']</tt> for every list key, in key statement order.
           Backslashes and single quotes in key values MUST be escaped with a
           preceding backslash.
-          This makes Feature names unique while preserving the YANG
-          hierarchy and list identity.
+        </t>
+        <t>
+          In the operational view, a list can be keyless
+          (<xref target="RFC7950" section="7.8.2"/>) or have entries
+          with duplicate key values (<xref target="RFC8342" section="5.3"/>).
+          In either case, implementations MUST append <tt>[N]</tt> to
+          the list segment of each affected entry, after any key
+          predicates. N is the one-based position among entries of that
+          list under the same parent in the result. For example,
+          <tt>alarm[2]</tt> identifies the second entry of a keyless
+          list. Positions apply only to that result and MUST NOT be
+          used to address configuration changes.
         </t>
       </section>
       <section>
@@ -505,10 +519,12 @@ module example-toasters {
         <t>
           The cardinality bounds count items in the Characteristic's
           <tt>value</tt> array, not occurrences of the Characteristic.
-          When validating the resulting YANG data, implementations MUST
+          When validating the resulting configuration, implementations MUST
           apply the bounds separately for each parent as specified in
           <xref target="RFC7950" section="7.7.5"/> and
           <xref target="RFC7950" section="7.7.6"/>.
+          For a leaf-list with "config false", the array MUST preserve
+          duplicate values (<xref target="RFC7950" section="7.7"/>).
         </t>
         <section>
           <name>The leaf-list's "type" Statement</name>
@@ -570,14 +586,17 @@ module example-toasters {
         <section>
           <name>The list's "key" Statement</name>
           <t>
-             The list key(s) MUST be considered mandatory and mapped accordingly
-             to the TMF CharacteristicSpecification "minCardinality" field.
+            Each key leaf MUST be mapped with <tt>minCardinality</tt>
+            set to 1. In the operational view, list entries without
+            unique keys at the mapping root MUST have distinct Service
+            or Resource identifiers. Below the root, the naming rules
+            in <xref target="feature-mapping"/> apply.
           </t>
         </section>
         <section>
           <name>The list's "unique" Statement</name>
           <t>
-            When validating YANG data, implementations MUST enforce each
+            When validating configuration, implementations MUST enforce each
             "unique" statement independently across entries of the same
             list under the same parent, as specified in
             <xref target="RFC7950" section="7.8.3"/>.
@@ -598,7 +617,7 @@ module example-toasters {
         <section>
           <name>The list's "min-elements" and "max-elements" Statements</name>
           <t>
-            When validating YANG data, implementations MUST enforce
+            When validating configuration, implementations MUST enforce
             "min-elements" and "max-elements" on the number of list entries
             under each parent, as specified in
             <xref target="RFC7950" section="7.7.5"/> and
@@ -609,10 +628,47 @@ module example-toasters {
             At the mapping root, the entries correspond to Service or
             Resource instances. Below the root, they correspond to sibling
             Features for that list. The bounds apply to the resulting
-            YANG data, not to the number of entries in a single request
+            configuration, not to the number of entries in a single request
             or to the cardinality of any child Characteristic.
           </t>
         </section>
+      </section>
+      <section anchor="config">
+        <name>The "config" Statement</name>
+        <t>
+          Implementations MUST determine the effective value of "config"
+          for each mapped data node as specified in
+          <xref target="RFC7950" section="7.21.1"/>. The default is
+          "true" at the top level and inherited elsewhere, including
+          from ancestors above the mapping root. A node with
+          "config false" and all its descendants appear only in the
+          operational view, even if the node is the mapping root.
+        </t>
+        <t>
+          The Catalog describes both configuration and state data.
+          For each mapped leaf or leaf-list, implementations MUST set
+          <tt>configurable</tt> to <tt>false</tt> in the corresponding
+          CharacteristicSpecification if the node has "config false".
+          For "config true" nodes, they MUST set it to <tt>true</tt>.
+          These rules also apply to Characteristics of Features.
+        </t>
+        <t>
+          Implementations MUST reject attempts to create, modify, or
+          delete a "config false" node as configuration, even as part of
+          a larger subtree. A configuration change can, however, affect
+          state indirectly. Implementations MUST NOT require a consumer
+          to supply state data in an order or activation request, even
+          when the data is subject to "mandatory", "key", or
+          "min-elements" constraints.
+        </t>
+        <t>
+          Implementations MUST apply the validation rules in
+          <xref target="RFC8342" section="5.3"/> to operational data.
+          Structural and type constraints still apply, but some semantic
+          constraints can be violated. For example, implementations MUST
+          NOT merge or discard list entries solely because their key
+          values temporarily coincide.
+        </t>
       </section>
     </section>
 
@@ -722,9 +778,9 @@ module example-toasters {
         <li>TMF634 Resource Catalog Management API <xref target="TMF634"/></li>
       </ul>
       <t>
-        The implementation SHOULD also expose one or more of the following TMF
-        Open APIs to allow TMF API consumers to place orders and activate
-        services/resources based on the mapped YANG schema tree:
+        For mapping roots with "config true", the implementation SHOULD
+        expose one or more of the following APIs for the configuration
+        view:
       </t>
       <ul>
         <li>TMF640 Service Activation API <xref target="TMF640"/></li>
@@ -732,6 +788,58 @@ module example-toasters {
         <li>TMF652 Resource Order Management API <xref target="TMF652"/></li>
         <li>TMF702 Resource Activation and Configuration API <xref target="TMF702"/></li>
       </ul>
+      <t>
+        Consumers can retrieve and change Service configuration via
+        TMF640 and Resource configuration via TMF702. The configuration
+        view MUST include only "config true" data from a configuration
+        datastore, e.g., <tt>&lt;running&gt;</tt>. Implementations MUST
+        direct changes only to a writable configuration datastore and
+        enforce the restrictions in <xref target="config"/>.
+      </t>
+      <t>
+        Consumers can also request changes through Service Order items
+        (TMF641) or Resource Order items (TMF652). Retrieving an order
+        returns the order, not the operational state of the Service or
+        Resource. Acceptance of an order or activation request does not
+        imply that the change is in use.
+      </t>
+      <t>
+        To expose the operational view, implementations SHOULD support
+        the list and retrieval operations of the applicable Inventory
+        Management APIs:
+      </t>
+      <ul>
+        <li>TMF638 Service Inventory Management API <xref target="TMF638"/></li>
+        <li>TMF639 Resource Inventory Management API <xref target="TMF639"/></li>
+      </ul>
+      <t>
+        The operational view MUST be read-only for consumers of this
+        mapping.
+      </t>
+      <t>
+        For a given Service or Resource, both views MUST use the same
+        identifier, mapping root, and Catalog Specification. The same
+        rules for naming and placing Features and Characteristics
+        apply in both views, subject to <xref target="feature-mapping"/>.
+      </t>
+      <t>
+        The operational view MUST reflect the mapped subtree of the
+        operational state datastore (<tt>&lt;operational&gt;</tt>),
+        including both "config true" values in use and "config false"
+        state data. Implementations MUST NOT substitute requested
+        values for missing operational data.
+      </t>
+      <t>
+        For example, select the <tt>status</tt> container of an L3NM
+        <tt>vpn-service</tt> (<xref target="RFC9182" section="7.3"/>)
+        as the mapping root for a Service. Its <tt>admin-status</tt>
+        and <tt>oper-status</tt> child containers map to Features,
+        each with a <tt>status</tt> Characteristic. A consumer can
+        request <tt>admin-up</tt> on the <tt>admin-status</tt> Feature
+        via TMF640. After the change takes effect, TMF638 can report
+        <tt>admin-up</tt> on that Feature and <tt>op-down</tt> on
+        <tt>oper-status</tt>. The latter is read-only.
+      </t>
     </section>
 
     <section anchor="IANA">
@@ -764,6 +872,14 @@ module example-toasters {
         so can result in privilege escalation or unintended disclosure.
       </t>
       <t>
+        Neither "config true" nor a <tt>configurable</tt> value of
+        <tt>true</tt> grants write access. Implementations MUST enforce
+        the consumer's read permissions in both views, including when
+        serving a synchronized inventory. They MUST NOT disclose
+        protected values through identifiers, Feature names, or
+        relationships derived from YANG list keys.
+      </t>
+      <t>
         When mapping data across administrative or trust boundaries, operators
         MUST ensure that transport security (e.g., TLS) and mutual
         authentication are used as appropriate for the deployed APIs.
@@ -791,6 +907,7 @@ module example-toasters {
         <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8299.xml"/>
         <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8466.xml"/>
         <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7950.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8342.xml"/>
         <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9182.xml"/>
         <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9291.xml"/>
 
@@ -816,6 +933,26 @@ module example-toasters {
             <date year="2019"/>
           </front>
           <seriesInfo name="TMF" value="634"/>
+        </reference>
+        <reference anchor="TMF638" target="https://www.tmforum.org/open-digital-architecture/open-apis/service-inventory-management-api-TMF638/v4.2">
+          <front>
+            <title>Service Inventory Management API v4.2.0 (Preview)</title>
+            <author>
+              <organization>TM Forum</organization>
+            </author>
+            <date year="2024"/>
+          </front>
+          <seriesInfo name="TMF" value="638"/>
+        </reference>
+        <reference anchor="TMF639" target="https://www.tmforum.org/open-digital-architecture/open-apis/resource-inventory-management-api-TMF639/v4.0">
+          <front>
+            <title>Resource Inventory Management API v4.0.0</title>
+            <author>
+              <organization>TM Forum</organization>
+            </author>
+            <date year="2019"/>
+          </front>
+          <seriesInfo name="TMF" value="639"/>
         </reference>
         <reference anchor="TMF640" target="https://www.tmforum.org/oda/open-apis/directory/service-activation-and-configuration-api-TMF640/">
           <front>
