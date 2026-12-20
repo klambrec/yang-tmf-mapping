@@ -5,10 +5,10 @@
 Internet Engineering Task Force                            K. Lambrechts
 Internet-Draft                                                   Intwine
 Intended status: Standards Track                              K. Larsson
-Expires: 22 June 2027                                             Centor
+Expires: 23 June 2027                                             Centor
                                                               V. Shipley
                                                                 SigScale
-                                                        19 December 2026
+                                                        20 December 2026
 
 
 Mapping YANG Schemas and Instance Data to TM Forum Data Models and APIs
@@ -43,7 +43,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 22 June 2027.
+   This Internet-Draft will expire on 23 June 2027.
 
 Copyright Notice
 
@@ -70,6 +70,7 @@ Table of Contents
      2.3.  Mapping leafs and leaf-lists to Characteristics
    3.  Rules for Mapping YANG Statements to the TMF Data Model
      3.1.  The "container" Statement
+       3.1.1.  The container's "presence" Statement
      3.2.  The "leaf" Statement
        3.2.1.  The leaf's "type" Statement
        3.2.2.  The leaf's "default" Statement
@@ -83,6 +84,9 @@ Table of Contents
        3.4.1.  The list's "key" Statement
        3.4.2.  The list's "unique" Statement
        3.4.3.  The list's "min-elements" and "max-elements" Statements
+     3.5.  The "choice" and "case" Statements
+     3.6.  The "when" and "must" Statements
+     3.7.  The "feature" and "if-feature" Statements
    4.  Mapping YANG Built-In Types
      4.1.  The Integer Built-In Types
        4.1.1.  The "range" Statement
@@ -93,6 +97,8 @@ Table of Contents
      4.4.  The Enumeration Built-In Type
        4.4.1.  The "enum" Statement
    5.  Implementation Guidelines
+     5.1.  Configuration Changes and Validation
+     5.2.  Reporting Validation Errors
    6.  IANA Considerations
      6.1.  YANG Module Registry
    7.  Security Considerations
@@ -142,13 +148,12 @@ Table of Contents
    relevant to IETF service and network models such as the L3SM
    [RFC8299], L3NM [RFC9182], L2SM [RFC8466], and L2NM [RFC9291].
 
-   The scope of this document is limited to the mechanism for mapping
-   between YANG schemas/instance data and TM Forum data models and APIs,
-   and the associated transformation rules.  It does not define new
-   protocols, nor does it mandate a specific implementation
-   architecture.  Operational concerns such as service orchestration
-   workflows and business processes are out of scope, except where they
-   affect the interpretation of the mapped data.
+   This document specifies the mapping of YANG schemas and instance data
+   to version 4 of the TM Forum Open APIs and their data models.  It
+   does not define new protocols, nor does it mandate a specific
+   implementation architecture.  Operational concerns such as service
+   orchestration workflows and business processes are out of scope,
+   except where they affect the interpretation of the mapped data.
 
    The schema mapping mechanism is only intended to operate in the
    direction from YANG to TMF standards compliant payloads.  Service and
@@ -389,11 +394,11 @@ Table of Contents
    Feature hierarchy MUST be represented as a flat collection of
    Features linked by relationships.  Each parent Feature MUST contain a
    relationship to each immediate child Feature, with relationshipType
-   set to composedOf.  In Catalog Specifications, each relationship MUST
-   use featureSpecRelationship, with name set to the child
-   FeatureSpecification's name.  In instance data, each relationship
-   MUST use featureRelationship, with name set to the child Feature's
-   name.
+   set to composedOf.  In Catalog Specifications, each such relationship
+   MUST use featureSpecRelationship, with name set to the child
+   FeatureSpecification's name.  In instance data, each such
+   relationship MUST use featureRelationship, with name set to the child
+   Feature's name.
 
    A Feature name MUST be the path from the mapping root to the
    corresponding YANG node, excluding the mapping root itself, with node
@@ -412,12 +417,43 @@ Table of Contents
 
 3.  Rules for Mapping YANG Statements to the TMF Data Model
 
+   The Catalog describes the data nodes that can occur under the mapping
+   root.  Implementations MUST enforce the applicable YANG constraints
+   even when the Catalog cannot express them (see Section 5.1).
+
+   A Characteristic is conditional if a "case" or "when" determines
+   whether it applies within an instance of its parent Service,
+   Resource, or Feature.  A "when" on a container, for example, makes
+   the Feature conditional, but does not make a mandatory leaf optional
+   within that Feature.
+
+   For a conditional Characteristic, implementations MUST set
+   minCardinality to 0, irrespective of any "mandatory" or "min-
+   elements" statement.  Conditionality does not affect maxCardinality.
+   The implementation MUST enforce the original YANG cardinality
+   constraints when validating instances for which the Characteristic is
+   applicable.
+
 3.1.  The "container" Statement
 
    A container at the mapping root MUST be mapped to the Service or
    Resource selected as described in Section 2.1.  A container below the
    mapping root MUST be mapped to a Feature named and linked as
    specified in Section 2.2.
+
+3.1.1.  The container's "presence" Statement
+
+   Implementations MUST represent a presence container (Section 7.5.1 of
+   [RFC7950]) by the existence of the corresponding Service, Resource,
+   or Feature, even when the container has no children.
+
+   Implementations of the TMF640 API MUST include a Characteristic named
+   @container to indicate that a presence container is present and the
+   Feature would otherwise have no Characteristics.  Its valueType MUST
+   be boolean and its value MUST be true.  The FeatureSpecification MUST
+   declare this marker with minCardinality set to 0 and maxCardinality
+   set to 1.  Implementations MUST NOT use @container for any other
+   purpose or map it to a YANG child node.
 
 3.2.  The "leaf" Statement
 
@@ -426,6 +462,9 @@ Table of Contents
    name.  The Characteristic value MUST be encoded according to the JSON
    Schema rules for the JSON type matching the YANG type, as described
    in the next section.
+
+   For every mapped leaf, implementations MUST set maxCardinality to 1
+   on its CharacteristicSpecification.
 
 3.2.1.  The leaf's "type" Statement
 
@@ -452,18 +491,19 @@ Table of Contents
 
 3.2.2.  The leaf's "default" Statement
 
-   The YANG "default" statement MUST be mapped to a
-   CharacteristicValueSpecification entry with the "isDefault" field set
-   to true and the "value" field set to the default value specified in
-   the YANG model.
+   Implementations MUST NOT set isDefault to true for a list key
+   (Section 7.8.2 of [RFC7950]) or a default that depends on a "case" or
+   "when" within the parent Service, Resource, or Feature.  Otherwise,
+   they MUST map any default determined by Section 7.6.1 of [RFC7950] to
+   a CharacteristicValueSpecification with isDefault set to true and
+   value set to that default.
 
 3.2.3.  The leaf's "mandatory" Statement
 
-   The YANG "mandatory" statement MUST be mapped to the
-   CharacteristicSpecification "minCardinality" field with a value of 1
-   if the leaf is mandatory, and 0 otherwise.  If a leaf is part of a
-   list key, it MUST be considered mandatory regardless of the presence
-   of the "mandatory" statement.
+   Implementations MUST set minCardinality to 1 for a key leaf or a leaf
+   whose "mandatory true" constraint (Section 7.6.5 of [RFC7950])
+   applies to every instance of the parent Service, Resource, or
+   Feature, and to 0 otherwise.
 
 3.3.  The "leaf-list" Statement
 
@@ -504,16 +544,17 @@ Table of Contents
 
 3.3.2.  The leaf-list's "default" Statement
 
-   The YANG "default" statement for a leaf-list MUST be mapped to a
-   CharacteristicValueSpecification entry with the "isDefault" field set
-   to true and the "value" field set to an array containing the default
-   values specified in the YANG model.
+   Implementations MUST map leaf-list defaults (Section 7.7.2 of
+   [RFC7950]) as specified in Section 3.2.2, except that a single
+   CharacteristicValueSpecification MUST carry all default values as an
+   array in value.
 
 3.3.3.  The leaf-list's "min-elements" Statement
 
    Implementations MUST set the CharacteristicSpecification
    minCardinality field to the value of "min-elements", or to zero if
-   the statement is absent.
+   the statement is absent or the minimum is conditional within the
+   parent Service, Resource, or Feature.
 
 3.3.4.  The leaf-list's "max-elements" Statement
 
@@ -564,6 +605,108 @@ Table of Contents
    that list.  The bounds apply to the resulting YANG data, not to the
    number of entries in a single request or to the cardinality of any
    child Characteristic.
+
+3.5.  The "choice" and "case" Statements
+
+   Implementations MUST map the data nodes of each case under their
+   nearest ancestor data node.  The "choice" and "case" statements MUST
+   NOT produce Features, Characteristics, or Feature name segments.
+
+   For each choice in the mapped subtree, collect the first mapped data
+   nodes on each path through a case.  These are the members of that
+   case.  Stop at a container or list: its Feature represents that
+   branch.  A nested choice contributes the members of all its cases to
+   the enclosing case.  Implementations MUST process each choice
+   independently and treat implicit cases like explicit cases.
+
+   For every pair of members from different cases of the same choice,
+   implementations MUST add one Catalog relationship in each direction
+   if the pair is listed in Table 3.  Each entry MUST appear in the
+   indicated array on the source specification, with relationshipType
+   set to exclusivity and name set to the target specification's name.
+   The target name MUST be unambiguous within the common parent.  For a
+   Feature, it is the path specified in Section 2.2, without key
+   predicates.
+
+   Implementations MUST NOT infer a dependency or mutual exclusion from
+   membership in the same case.  The Catalog defines no direct
+   exclusivity relationship between a Characteristic and a Feature.
+   Implementations MUST omit the relationship for such a pair, not the
+   members.
+
+   Exclusivity relationships supplement the composedOf hierarchy, apply
+   within a single parent instance, and MUST NOT be copied into instance
+   data.
+
+     +================================+==============================+
+     | Source and target              | Relationship array           |
+     +================================+==============================+
+     | Characteristics of a Service   | charSpecRelationship         |
+     +--------------------------------+------------------------------+
+     | Characteristics of a Resource  | resourceSpecCharRelationship |
+     +--------------------------------+------------------------------+
+     | Characteristics of one Feature | featureSpecCharRelationship  |
+     +--------------------------------+------------------------------+
+     | Sibling Features               | featureSpecRelationship      |
+     +--------------------------------+------------------------------+
+
+          Table 3: Catalog relationships between alternative cases
+
+   The relationships do not convey the choice's "default" or "mandatory"
+   statements.  Implementations MUST enforce the choice as specified in
+   Section 7.9 of [RFC7950] regardless of which relationships the
+   Catalog can express.
+
+   For example, the mandatory group-format choice in Section 9 of
+   [RFC8299] has two cases: singleaddress contains group-address and
+   startend contains group-start and group-end.  With groups as the
+   mapping root, the following excerpt from the group
+   FeatureSpecification shows all four directed relationships.  The two
+   members of startend do not exclude each other.
+
+   {
+     "name": "group",
+     "featureSpecCharacteristic": [
+       {
+         "name": "group-address",
+         "featureSpecCharRelationship": [
+           {"name": "group-start", "relationshipType": "exclusivity"},
+           {"name": "group-end", "relationshipType": "exclusivity"}
+         ]
+       },
+       {
+         "name": "group-start",
+         "featureSpecCharRelationship": [
+           {"name": "group-address", "relationshipType": "exclusivity"}
+         ]
+       },
+       {
+         "name": "group-end",
+         "featureSpecCharRelationship": [
+           {"name": "group-address", "relationshipType": "exclusivity"}
+         ]
+       }
+     ]
+   }
+
+3.6.  The "when" and "must" Statements
+
+   The Catalog has no standard representation for YANG XPath expressions
+   and their evaluation context.  Implementations MUST NOT translate
+   "when" or "must" expressions into Catalog relationships or omit a
+   mapped node from the Catalog because its "when" condition is false in
+   a particular instance.
+
+   Implementations MUST enforce "when" (Section 7.21.5 of [RFC7950]) and
+   "must" (Section 7.5.3 of [RFC7950]) on the YANG data as described in
+   Section 5.1.
+
+3.7.  The "feature" and "if-feature" Statements
+
+   The YANG server evaluates "if-feature" expressions against its
+   supported features when determining the effective schema
+   (Section 7.20.2 of [RFC7950]).  Implementations MUST use that schema
+   for both Catalog generation and instance mapping.
 
 4.  Mapping YANG Built-In Types
 
@@ -654,6 +797,43 @@ Table of Contents
 
    *  TMF702 Resource Activation and Configuration API [TMF702]
 
+5.1.  Configuration Changes and Validation
+
+   When translating an order or activation request, implementations MUST
+   preserve the effects of configuration changes specified in
+   Section 8.2 of [RFC7950].  A Catalog default is not an instruction to
+   create an explicit configuration node.
+
+   Implementations MUST validate the resulting YANG configuration as
+   specified in Section 8 of [RFC7950] and MAY rely on the YANG server
+   to do so.  Neither the TMF request payload nor the mapping root
+   limits the XPath context (Section 6.4.1 of [RFC7950]).  Validation
+   can depend on data excluded from the mapping.
+
+   For example, assume the YANG server supports the ipv4 feature and
+   take the ipv4 container under ip-connection in Section 9 of [RFC8299]
+   as the mapping root.  The number-of-dynamic-address Characteristic on
+   provider-dhcp and the provider-dhcp/customer-addresses Feature belong
+   to different cases of address-assign.  The Catalog cannot link these
+   alternatives with exclusivity (Section 3.5) or advertise the count of
+   1 as an unconditional default.
+
+   In the provider-dhcp Feature, prefix-length has a "must" constraint
+   that requires provider-address.  Both Characteristics have
+   minCardinality set to 0.  A partial update that sets only prefix-
+   length to 24 satisfies this constraint if the address is already
+   configured, but fails if the address is absent.
+
+5.2.  Reporting Validation Errors
+
+   Implementations MUST report a validation failure using the applicable
+   TMF API.  Subject to Section 7, implementations SHOULD identify the
+   affected Feature or Characteristic and convey any YANG "error-
+   message" and "error-app-tag" (Section 7.5.4 of [RFC7950]) in the
+   message field of the TMF Error or the corresponding order item
+   diagnostic, where supported.  The API's error code and reason retain
+   their defined meanings.
+
 6.  IANA Considerations
 
 6.1.  YANG Module Registry
@@ -678,6 +858,11 @@ Table of Contents
    equivalently on the mapped TM Forum resources and operations.
    Failing to do so can result in privilege escalation or unintended
    disclosure.
+
+   Validation can depend on data the consumer is not authorized to read.
+   Implementations MUST report validation failures without disclosing
+   such data in error messages, application tags, or paths containing
+   list key values.
 
    When mapping data across administrative or trust boundaries,
    operators MUST ensure that transport security (e.g., TLS) and mutual
