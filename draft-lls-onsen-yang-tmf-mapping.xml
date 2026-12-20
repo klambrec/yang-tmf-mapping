@@ -129,9 +129,8 @@
         L3NM <xref target="RFC9182"/>, L2SM <xref target="RFC8466"/>, and L2NM <xref target="RFC9291"/>.
       </t>
       <t>
-        The scope of this document is limited to the mechanism for mapping
-        between YANG schemas/instance data and TM Forum data models and APIs,
-        and the associated transformation rules.
+        This document specifies the mapping of YANG schemas and instance
+        data to version 4 of the TM Forum Open APIs and their data models.
         It does not define new protocols, nor does it mandate a specific
         implementation architecture.
         Operational concerns such as service orchestration workflows and
@@ -405,10 +404,10 @@ module example-toasters {
           Features linked by relationships. Each parent Feature MUST contain a
           relationship to each immediate child Feature, with
           <tt>relationshipType</tt> set to <tt>composedOf</tt>. In Catalog
-          Specifications, each relationship MUST use
+          Specifications, each such relationship MUST use
           <tt>featureSpecRelationship</tt>, with <tt>name</tt> set to
           the child FeatureSpecification's <tt>name</tt>. In instance data,
-          each relationship MUST use <tt>featureRelationship</tt>, with
+          each such relationship MUST use <tt>featureRelationship</tt>, with
           <tt>name</tt> set to the child Feature's <tt>name</tt>.
         </t>
         <t>
@@ -435,6 +434,27 @@ module example-toasters {
     </section>
     <section>
       <name>Rules for Mapping YANG Statements to the TMF Data Model</name>
+      <t>
+        The Catalog describes the data nodes that can occur under the
+        mapping root. Implementations MUST enforce the applicable YANG
+        constraints even when the Catalog cannot express them
+        (see <xref target="validation"/>).
+      </t>
+      <t>
+        A Characteristic is conditional if a "case" or "when" determines
+        whether it applies within an instance of its parent Service,
+        Resource, or Feature. A "when" on a container, for example,
+        makes the Feature conditional, but does not make a mandatory
+        leaf optional within that Feature.
+      </t>
+      <t>
+        For a conditional Characteristic, implementations MUST set
+        <tt>minCardinality</tt> to 0, irrespective of any "mandatory"
+        or "min-elements" statement. Conditionality does not affect
+        <tt>maxCardinality</tt>. The implementation MUST enforce the
+        original YANG cardinality constraints when validating instances
+        for which the Characteristic is applicable.
+      </t>
       <section>
         <name>The "container" Statement</name>
         <t>
@@ -443,6 +463,27 @@ module example-toasters {
           A container below the mapping root MUST be mapped to a Feature
           named and linked as specified in <xref target="feature-mapping"/>.
         </t>
+        <section>
+          <name>The container's "presence" Statement</name>
+          <t>
+            Implementations MUST represent a presence container
+            (<xref target="RFC7950" section="7.5.1"/>) by the existence
+            of the corresponding Service, Resource, or Feature, even
+            when the container has no children.
+          </t>
+          <t>
+            Implementations of the TMF640 API MUST include a Characteristic
+            named <tt>@container</tt> to indicate that a presence container is
+            present and the Feature would otherwise have no Characteristics.
+            Its <tt>valueType</tt> MUST be <tt>boolean</tt> and its
+            <tt>value</tt> MUST be <tt>true</tt>.
+            The FeatureSpecification MUST declare this marker with
+            <tt>minCardinality</tt> set to 0 and
+            <tt>maxCardinality</tt> set to 1. Implementations MUST NOT
+            use <tt>@container</tt> for any other purpose or map it to
+            a YANG child node.
+          </t>
+        </section>
       </section>
       <section>
         <name>The "leaf" Statement</name>
@@ -452,6 +493,10 @@ module example-toasters {
           YANG node name. The Characteristic <tt>value</tt> MUST be encoded
           according to the JSON Schema rules for the JSON type matching the YANG
           type, as described in the next section.
+        </t>
+        <t>
+          For every mapped leaf, implementations MUST set
+          <tt>maxCardinality</tt> to 1 on its CharacteristicSpecification.
         </t>
         <section>
           <name>The leaf's "type" Statement</name>
@@ -473,23 +518,27 @@ module example-toasters {
             </tbody>
           </table>
         </section>
-        <section>
+        <section anchor="leaf-default">
           <name>The leaf's "default" Statement</name>
           <t>
-            The YANG "default" statement MUST be mapped to a
-            CharacteristicValueSpecification entry with the "isDefault" field
-            set to true and the "value" field set to the default value specified
-            in the YANG model.
+            Implementations MUST NOT set <tt>isDefault</tt> to true for
+            a list key (<xref target="RFC7950" section="7.8.2"/>) or
+            a default that depends on a "case" or "when" within the
+            parent Service, Resource, or Feature. Otherwise, they MUST
+            map any default determined by
+            <xref target="RFC7950" section="7.6.1"/> to a
+            CharacteristicValueSpecification with <tt>isDefault</tt>
+            set to true and <tt>value</tt> set to that default.
           </t>
         </section>
         <section>
           <name>The leaf's "mandatory" Statement</name>
           <t>
-            The YANG "mandatory" statement MUST be mapped to the
-            CharacteristicSpecification "minCardinality" field with a value of
-            1 if the leaf is mandatory, and 0 otherwise.
-            If a leaf is part of a list key, it MUST be considered mandatory
-            regardless of the presence of the "mandatory" statement.
+            Implementations MUST set <tt>minCardinality</tt> to 1 for
+            a key leaf or a leaf whose "mandatory true" constraint
+            (<xref target="RFC7950" section="7.6.5"/>) applies to every
+            instance of the parent Service, Resource, or Feature, and
+            to 0 otherwise.
           </t>
         </section>
       </section>
@@ -533,10 +582,11 @@ module example-toasters {
         <section>
           <name>The leaf-list's "default" Statement</name>
           <t>
-            The YANG "default" statement for a leaf-list MUST be mapped to a
-            CharacteristicValueSpecification entry with the "isDefault" field
-            set to true and the "value" field set to an array containing the
-            default values specified in the YANG model.
+            Implementations MUST map leaf-list defaults
+            (<xref target="RFC7950" section="7.7.2"/>) as specified in
+            <xref target="leaf-default"/>, except that a single
+            CharacteristicValueSpecification MUST carry all default
+            values as an array in <tt>value</tt>.
           </t>
         </section>
         <section>
@@ -544,7 +594,8 @@ module example-toasters {
           <t>
             Implementations MUST set the CharacteristicSpecification
             <tt>minCardinality</tt> field to the value of "min-elements",
-            or to zero if the statement is absent.
+            or to zero if the statement is absent or the minimum is
+            conditional within the parent Service, Resource, or Feature.
           </t>
         </section>
         <section>
@@ -613,6 +664,132 @@ module example-toasters {
             or to the cardinality of any child Characteristic.
           </t>
         </section>
+      </section>
+      <section anchor="choice-mapping">
+        <name>The "choice" and "case" Statements</name>
+        <t>
+          Implementations MUST map the data nodes of each case under
+          their nearest ancestor data node. The "choice" and "case"
+          statements MUST NOT produce Features, Characteristics, or
+          Feature name segments.
+        </t>
+        <t>
+          For each choice in the mapped subtree, collect the first
+          mapped data nodes on each path through a case. These are the
+          members of that case. Stop at a container or list: its Feature
+          represents that branch. A nested choice contributes the
+          members of all its cases to the enclosing case.
+          Implementations MUST process each choice independently and
+          treat implicit cases like explicit cases.
+        </t>
+        <t>
+          For every pair of members from different cases of the same
+          choice, implementations MUST add one Catalog relationship in
+          each direction if the pair is listed in
+          <xref target="choice-relationships"/>. Each entry MUST appear
+          in the indicated array on the source specification, with
+          <tt>relationshipType</tt> set to <tt>exclusivity</tt> and
+          <tt>name</tt> set to the target specification's <tt>name</tt>.
+          The target name MUST be unambiguous within the common parent.
+          For a Feature, it is the path specified in
+          <xref target="feature-mapping"/>, without key predicates.
+        </t>
+        <t>
+          Implementations MUST NOT infer a dependency or mutual
+          exclusion from membership in the same case. The Catalog
+          defines no direct exclusivity relationship between a
+          Characteristic and a Feature. Implementations MUST omit
+          the relationship for such a pair, not the members.
+        </t>
+        <t>
+          Exclusivity relationships supplement the <tt>composedOf</tt>
+          hierarchy, apply within a single parent instance, and MUST
+          NOT be copied into instance data.
+        </t>
+        <table anchor="choice-relationships">
+          <name>Catalog relationships between alternative cases</name>
+          <thead>
+            <tr><th>Source and target</th><th>Relationship array</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Characteristics of a Service</td>
+                <td><tt>charSpecRelationship</tt></td></tr>
+            <tr><td>Characteristics of a Resource</td>
+                <td><tt>resourceSpecCharRelationship</tt></td></tr>
+            <tr><td>Characteristics of one Feature</td>
+                <td><tt>featureSpecCharRelationship</tt></td></tr>
+            <tr><td>Sibling Features</td>
+                <td><tt>featureSpecRelationship</tt></td></tr>
+          </tbody>
+        </table>
+        <t>
+          The relationships do not convey the choice's "default" or
+          "mandatory" statements. Implementations MUST enforce the
+          choice as specified in <xref target="RFC7950" section="7.9"/>
+          regardless of which relationships the Catalog can express.
+        </t>
+        <t>
+          For example, the mandatory <tt>group-format</tt> choice in
+          <xref target="RFC8299" section="9"/> has two cases:
+          <tt>singleaddress</tt> contains <tt>group-address</tt> and
+          <tt>startend</tt> contains <tt>group-start</tt> and
+          <tt>group-end</tt>. With <tt>groups</tt> as the mapping root,
+          the following excerpt from the <tt>group</tt>
+          FeatureSpecification shows all four directed relationships.
+          The two members of <tt>startend</tt> do not exclude each other.
+        </t>
+        <sourcecode type="json"><![CDATA[
+{
+  "name": "group",
+  "featureSpecCharacteristic": [
+    {
+      "name": "group-address",
+      "featureSpecCharRelationship": [
+        {"name": "group-start", "relationshipType": "exclusivity"},
+        {"name": "group-end", "relationshipType": "exclusivity"}
+      ]
+    },
+    {
+      "name": "group-start",
+      "featureSpecCharRelationship": [
+        {"name": "group-address", "relationshipType": "exclusivity"}
+      ]
+    },
+    {
+      "name": "group-end",
+      "featureSpecCharRelationship": [
+        {"name": "group-address", "relationshipType": "exclusivity"}
+      ]
+    }
+  ]
+}
+]]></sourcecode>
+      </section>
+      <section>
+        <name>The "when" and "must" Statements</name>
+        <t>
+          The Catalog has no standard representation for YANG XPath
+          expressions and their evaluation context. Implementations
+          MUST NOT translate "when" or "must" expressions into Catalog
+          relationships or omit a mapped node from the Catalog because
+          its "when" condition is false in a particular instance.
+        </t>
+        <t>
+          Implementations MUST enforce "when"
+          (<xref target="RFC7950" section="7.21.5"/>) and "must"
+          (<xref target="RFC7950" section="7.5.3"/>) on the YANG data
+          as described in <xref target="validation"/>.
+        </t>
+      </section>
+      <section>
+        <name>The "feature" and "if-feature" Statements</name>
+        <t>
+          The YANG server evaluates "if-feature" expressions against
+          its supported features when determining the effective schema
+          (<xref target="RFC7950" section="7.20.2"/>). Implementations
+          MUST use that schema for both Catalog generation and instance
+          mapping.
+        </t>
       </section>
     </section>
 
@@ -732,6 +909,56 @@ module example-toasters {
         <li>TMF652 Resource Order Management API <xref target="TMF652"/></li>
         <li>TMF702 Resource Activation and Configuration API <xref target="TMF702"/></li>
       </ul>
+      <section anchor="validation">
+        <name>Configuration Changes and Validation</name>
+        <t>
+          When translating an order or activation request, implementations
+          MUST preserve the effects of configuration changes specified
+          in <xref target="RFC7950" section="8.2"/>. A Catalog default
+          is not an instruction to create an explicit configuration node.
+        </t>
+        <t>
+          Implementations MUST validate the resulting YANG configuration
+          as specified in <xref target="RFC7950" section="8"/> and MAY
+          rely on the YANG server to do so. Neither the TMF request
+          payload nor the mapping root limits the XPath context
+          (<xref target="RFC7950" section="6.4.1"/>). Validation can
+          depend on data excluded from the mapping.
+        </t>
+        <t>
+          For example, assume the YANG server supports the <tt>ipv4</tt>
+          feature and take the <tt>ipv4</tt> container under
+          <tt>ip-connection</tt> in <xref target="RFC8299" section="9"/>
+          as the mapping root. The <tt>number-of-dynamic-address</tt>
+          Characteristic on <tt>provider-dhcp</tt> and the
+          <tt>provider-dhcp/customer-addresses</tt> Feature belong to
+          different cases of <tt>address-assign</tt>. The Catalog
+          cannot link these alternatives with <tt>exclusivity</tt>
+          (<xref target="choice-mapping"/>) or advertise the count of
+          1 as an unconditional default.
+        </t>
+        <t>
+          In the <tt>provider-dhcp</tt> Feature, <tt>prefix-length</tt>
+          has a "must" constraint that requires <tt>provider-address</tt>.
+          Both Characteristics have <tt>minCardinality</tt> set to 0.
+          A partial update that sets only <tt>prefix-length</tt> to 24
+          satisfies this constraint if the address is already configured,
+          but fails if the address is absent.
+        </t>
+      </section>
+      <section>
+        <name>Reporting Validation Errors</name>
+        <t>
+          Implementations MUST report a validation failure using the
+          applicable TMF API. Subject to <xref target="Security"/>,
+          implementations SHOULD identify the affected Feature or
+          Characteristic and convey any YANG "error-message" and
+          "error-app-tag" (<xref target="RFC7950" section="7.5.4"/>) in the
+          <tt>message</tt> field of the TMF Error or the corresponding
+          order item diagnostic, where supported. The API's error
+          <tt>code</tt> and <tt>reason</tt> retain their defined meanings.
+        </t>
+      </section>
     </section>
 
     <section anchor="IANA">
@@ -762,6 +989,12 @@ module example-toasters {
         read, write, and notification permissions) MUST be enforced equivalently
         on the mapped TM Forum resources and operations. Failing to do
         so can result in privilege escalation or unintended disclosure.
+      </t>
+      <t>
+        Validation can depend on data the consumer is not authorized to
+        read. Implementations MUST report validation failures without
+        disclosing such data in error messages, application tags, or
+        paths containing list key values.
       </t>
       <t>
         When mapping data across administrative or trust boundaries, operators
